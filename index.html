@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>留言板 - 24 小時</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>留言板</h1>
+  <nav><a class="on" href="index.html">24 小時</a><a href="history.html">15 天記錄</a></nav>
+  <div id="authbox"></div>
+</header>
+<main>
+  <form id="post" hidden>
+    <textarea id="text" maxlength="500" placeholder="輸入留言(最多 500 字)" required></textarea>
+    <button>送出</button>
+  </form>
+  <div id="admin" hidden>
+    <label><input type="checkbox" id="allow"> 開放公開註冊</label>
+  </div>
+  <p class="hint">只顯示目前時間往前 24 小時內的留言。</p>
+  <div id="list">載入中…</div>
+</main>
+<script type="module" src="index.js"></script>
+</body>
+</html>

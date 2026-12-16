@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>留言板 - 15 天記錄</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>留言板</h1>
+  <nav><a href="index.html">24 小時</a><a class="on" href="history.html">15 天記錄</a></nav>
+  <div id="authbox"></div>
+</header>
+<main>
+  <form id="q" class="filters">
+    <label>起 <input type="date" id="from"></label>
+    <label>迄 <input type="date" id="to"></label>
+    <input id="author" placeholder="作者暱稱">
+    <input id="kw" placeholder="關鍵字">
+    <button>查詢</button>
+  </form>
+  <p class="hint">最多可查詢最近 15 天的留言。</p>
+  <div id="list"></div>
+  <button id="more" hidden>載入更多</button>
+</main>
+<script type="module" src="history.js"></script>
+</body>
+</html>

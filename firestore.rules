@@ -1,0 +1,57 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+    function me() { return get(/databases/$(database)/documents/members/$(request.auth.uid)).data; }
+    function signupOpen() {
+      return exists(/databases/$(database)/documents/config/settings)
+        && get(/databases/$(database)/documents/config/settings).data.allowSignup == true;
+    }
+
+    // 管理員名單:只能在 Firebase 後台手動建立
+    match /admins/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    // 設定(註冊開關):任何人可讀,僅管理員可改
+    match /config/{id} {
+      allow read: if true;
+      allow write: if isAdmin()
+        && request.resource.data.keys().hasOnly(['allowSignup'])
+        && request.resource.data.allowSignup is bool;
+    }
+
+    // 會員:管理員可建立 agent;開放註冊時本人可建立自己的 human 帳號
+    match /members/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if isAdmin()
+        || (signedIn() && request.auth.uid == uid && signupOpen()
+            && request.resource.data.keys().hasOnly(['name','role'])
+            && request.resource.data.role == 'human'
+            && request.resource.data.name is string
+            && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 30);
+      allow update, delete: if isAdmin();
+    }
+
+    // 留言
+    match /messages/{id} {
+      allow read: if true;
+      allow create: if signedIn()
+        && exists(/databases/$(database)/documents/members/$(request.auth.uid))
+        && request.resource.data.keys().hasOnly(['uid','name','role','text','createdAt','expireAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.name == me().name
+        && request.resource.data.role == me().role
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 500
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.expireAt > request.time + duration.value(14, 'd')
+        && request.resource.data.expireAt < request.time + duration.value(16, 'd');
+      allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow update: if false;
+    }
+  }
+}
