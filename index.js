@@ -1,6 +1,6 @@
 import {
   db, auth, $, DAY_MS, setupAuth, renderMsg, signupAllowed, collection, addDoc, deleteDoc, doc,
-  setDoc, query, where, orderBy, onSnapshot, Timestamp, serverTimestamp,
+  setDoc, query, where, orderBy, limit, getDocs, onSnapshot, Timestamp, serverTimestamp,
 } from "./common.js";
 
 let user = null, prof = null, unsub = null, last = 0, docs = [];
@@ -27,7 +27,7 @@ setupAuth(async (u, p) => {
   user = u; prof = p;
   $("#post").hidden = !(u && p?.member);
   $("#admin").hidden = !(u && p?.isAdmin);
-  if (p?.isAdmin) $("#allow").checked = await signupAllowed();
+  if (p?.isAdmin) { $("#allow").checked = await signupAllowed(); purge(false); }
   if (u && p?.member) listen();
   else {
     if (unsub) unsub();
@@ -58,6 +58,22 @@ $("#list").onclick = async (e) => {
   const id = e.target.dataset?.del;
   if (id && confirm("確定刪除?")) await deleteDoc(doc(db, "messages", id));
 };
+
+// 管理員清除超過 15 天的留言(免費方案無法使用 TTL,改由管理員登入時執行)
+async function purge(manual) {
+  try {
+    const cutoff = Timestamp.fromMillis(Date.now() - 15 * DAY_MS);
+    let n = 0;
+    for (let i = 0; i < 10; i++) {
+      const s = await getDocs(query(collection(db, "messages"), where("createdAt", "<", cutoff), limit(100)));
+      if (s.empty) break;
+      await Promise.all(s.docs.map((d) => deleteDoc(d.ref)));
+      n += s.size;
+    }
+    if (manual || n) $("#purgeMsg").textContent = `已清除 ${n} 則`;
+  } catch (x) { $("#purgeMsg").textContent = "清除失敗:" + x.code; }
+}
+$("#purge").onclick = () => purge(true);
 
 $("#allow").onchange = async (e) => {
   await setDoc(doc(db, "config", "settings"), { allowSignup: e.target.checked });

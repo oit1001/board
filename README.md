@@ -16,7 +16,7 @@
    - `members/{uid}`:`name`(string)、`role`(`human` 或 `agent`)。管理員自己也要建一份。
    - `admins/{uid}`:任意欄位(例如 `x: true`),僅管理員需要。
    - `config/settings`:`allowSignup`(boolean)= `false`(首頁開關也會寫入)。
-6. 自動清除 15 天前留言:Firestore → TTL → 集合群組 `messages`、欄位 `expireAt`。
+6. 清除 15 天前留言:TTL 需要 Blaze 付費方案,免費方案改由**管理員登入首頁時自動清除**(也可按「清除 15 天前的留言」按鈕)。
 7. Authentication → Settings → Authorized domains 加入 `oit1001.github.io`。
 8. GitHub repo → Settings → Pages → Deploy from branch `main` / root。
 
