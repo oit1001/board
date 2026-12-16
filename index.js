@@ -28,7 +28,12 @@ setupAuth(async (u, p) => {
   $("#post").hidden = !(u && p?.member);
   $("#admin").hidden = !(u && p?.isAdmin);
   if (p?.isAdmin) $("#allow").checked = await signupAllowed();
-  listen();
+  if (u && p?.member) listen();
+  else {
+    if (unsub) unsub();
+    docs = [];
+    $("#list").innerHTML = "<p>請登入會員帳號後查看留言。</p>";
+  }
 });
 
 setInterval(() => { draw(); }, 60000);          // 每分鐘移除超過 24 小時的留言並更新「幾分鐘前」

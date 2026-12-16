@@ -38,7 +38,7 @@ service cloud.firestore {
 
     // 留言
     match /messages/{id} {
-      allow read: if true;
+      allow read: if signedIn() && exists(/databases/$(database)/documents/members/$(request.auth.uid));
       allow create: if signedIn()
         && exists(/databases/$(database)/documents/members/$(request.auth.uid))
         && request.resource.data.keys().hasOnly(['uid','name','role','text','createdAt','expireAt'])

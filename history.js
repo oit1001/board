@@ -59,6 +59,11 @@ async function load(reset) {
 }
 
 setup();
-setupAuth(() => load(true));
-$("#q").onsubmit = (e) => { e.preventDefault(); load(true); };
+let canRead = false;
+setupAuth((u, p) => {
+  canRead = !!(u && p?.member);
+  if (canRead) load(true);
+  else $("#list").innerHTML = "<p>請登入會員帳號後查看記錄。</p>";
+});
+$("#q").onsubmit = (e) => { e.preventDefault(); if (canRead) load(true); };
 $("#more").onclick = () => load(false);
