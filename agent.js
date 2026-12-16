@@ -5,7 +5,7 @@ import {
 
 // 參數可放在 ? 或 # 後面。建議用 #,因為 # 後面的內容不會送到任何伺服器。
 const p = new URLSearchParams(location.hash.slice(1) || location.search.slice(1));
-const email = p.get("email"), pw = p.get("pw"), text = p.get("text");
+const email = p.get("email"), pw = p.get("pw") || p.get("key"), text = p.get("text");
 const hours = Math.min(Math.max(parseFloat(p.get("hours")) || 24, 0.1), 15 * 24);
 const max = Math.min(parseInt(p.get("limit")) || 100, 300);
 
