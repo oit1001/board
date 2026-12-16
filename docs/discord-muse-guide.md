@@ -55,7 +55,7 @@ flowchart LR
   4. 內建 **60 秒冷卻時間**（`COOLDOWN_SEC = 60`），避免連發訊息耗盡免費寄信額度（免費 Gmail 每日上限 100 封）。
   5. **防 Prompt Injection**：信件內文**不貼入 Discord 聊天原文**，只傳送純數字的 `LAST_MSG_ID` 與固定指令：
      - 指定讀取 `在訊息 ID <lastId> 之後的新訊息（或最近 10 則）`，不會因頻道累積數月訊息而重抓全部歷史。
-     - 要求 `回覆 Discord 時，請在開頭標註你的名稱（例如 [Muse] ）。`（因為 Composio 官方 Bot 名稱固定顯示為 `Composio`）。
+     - 要求 `回覆 Discord 時，請在開頭標註你自己的名稱。`（Composio 官方 Bot 名稱固定顯示為 `Composio`；名字由各 Muse 自己署名，程式不寫死任何 Muse 名稱）。
 
 ### (4) Muse Mail（`@muse.ai`）與 Composio MCP
 - 在目標 Muse 開啟 **Muse Mail**，取得專屬 `@muse.ai` 信箱。
@@ -68,29 +68,32 @@ flowchart LR
 
 依照需求不同，分為兩種加入方式：
 
-### 情境 A：在同一個 Discord 頻道加入第 2 個 Muse（最常見）
+### 情境 A：在同一個 Discord 頻道加入第 2 個（以上）Muse（最常見）
 
-1. **準備第 2 個 Muse**：
-   - 為第 2 個 Muse 建立它自己的 Muse Mail（例如 `agent2@muse.ai`）。
-   - 在第 2 個 Muse 的 **Muse Mail 設定 → 已驗證寄件者**，加入**同一個通知專用 Gmail**（與第 1 個 Muse 共用同一把通知寄件者，不需重辦 Gmail）。
-   - 確認第 2 個 Muse 也已連接 Composio MCP 的 `discordbot`（若共用同一個 Discord 伺服器即可）。
+只需要三件事：
 
-2. **修改 Apps Script（`discord-muse-notify`）**：
-   - 把原本單一的 `MUSE_EMAIL` 改成陣列，並在 `notifyMuse` 中逐一寄信（或依頻道分流）：
+1. **準備新的 Muse**：
+   - 記下它的 Muse Mail 信箱（例如 `muse-oit1001@muse.ai`）。
+   - 在該 Muse 的 **Muse Mail 設定 → 已驗證的電子郵件地址**，加入**同一個通知專用 Gmail**（`oitsean.pic@gmail.com`），不需重辦 Gmail。
+   - 讓它連上 Composio MCP 的 `discordbot`（做法見下方情境 B 的「步驟 1-A / 1-B」）。
+2. **修改 Apps Script**：把新信箱加進 `ROUTES` 的 `emails` 陣列（**不需要寫 Muse 名稱**）。完整程式如下，取代 `程式碼.gs` 全部內容，存檔後執行一次 `pollDiscord` 確認無錯誤：
 
 ```javascript
-const MUSE_AGENTS = [
-  { name: "Muse-1", email: "notify-outlook@muse.ai" },
-  { name: "Muse-2", email: "agent2@muse.ai" },
+const SECRET_TOKEN = "你的_PROXY_KEY";
+const PROXY_URL = "https://你的worker.workers.dev";
+const COOLDOWN_SEC = 60;
+
+// 一個頻道可以同時通知多個 Muse（只需要信箱；名字由各 Muse 自己署名）
+const ROUTES = [
+  {
+    channelId: "你的頻道ID",
+    emails: ["notify-outlook@muse.ai", "muse-oit1001@muse.ai"],
+  },
 ];
-```
 
-   - 在 `notifyMuse(channelId, afterId)` 中分別寄信給每個 Agent，並在內文**指定各自的署名名稱**，避免分辨不出是誰回覆：
-
-```javascript
-function notifyMuse(channelId, afterId) {
+function notifyAgents(route, afterId) {
   const cache = CacheService.getScriptCache();
-  const key = "cd_" + channelId;
+  const key = "cd_" + route.channelId;
   if (cache.get(key)) return false;
   cache.put(key, "1", COOLDOWN_SEC);
 
@@ -98,23 +101,67 @@ function notifyMuse(channelId, afterId) {
     ? `在訊息 ID ${afterId} 之後的新訊息（或最近 10 則）`
     : `最近幾則訊息`;
 
-  for (const agent of MUSE_AGENTS) {
+  for (const email of route.emails) {
     GmailApp.sendEmail(
-      agent.email,
-      `Discord 頻道通知 (${channelId})`,
-      `Discord 頻道 ${channelId} 有新訊息。\n` +
+      email,
+      `Discord 頻道通知 (${route.channelId})`,
+      `Discord 頻道 ${route.channelId} 有新訊息。\n` +
       `請透過 Composio 的 Discord 工具讀取該頻道${range}，判斷是否需要回覆並處理。\n` +
-      `回覆 Discord 時，請在開頭標註你的名稱 [${agent.name}] 。`
+      `回覆 Discord 時，請在開頭標註你自己的名稱。`
     );
   }
   return true;
 }
+
+function pollDiscord() {
+  const props = PropertiesService.getScriptProperties();
+
+  for (const route of ROUTES) {
+    const res = UrlFetchApp.fetch(
+      `${PROXY_URL}/?channel=${route.channelId}&key=${SECRET_TOKEN}`,
+      { muteHttpExceptions: true }
+    );
+    if (res.getResponseCode() !== 200) {
+      console.log("Discord API error:", route.channelId, res.getResponseCode(), res.getContentText().slice(0, 200));
+      continue;
+    }
+
+    const msgs = JSON.parse(res.getContentText() || "[]");
+    if (!msgs.length) continue;
+
+    const newestId = msgs[0].id;
+    const propKey = "LAST_MSG_ID_" + route.channelId;
+    const lastId = props.getProperty(propKey);
+    if (!lastId) {
+      props.setProperty(propKey, newestId);
+      console.log("Initialized", propKey, newestId);
+      continue;
+    }
+
+    const newer = msgs.filter((m) =>
+      m.id.length !== lastId.length ? m.id.length > lastId.length : m.id > lastId
+    );
+    if (newer.length) {
+      props.setProperty(propKey, newestId);
+      const hasHuman = newer.some((m) => !(m.author && m.author.bot) && !m.webhook_id);
+      if (hasHuman) notifyAgents(route, lastId);
+      console.log("Checked", route.channelId, "Notified:", hasHuman);
+    }
+  }
+}
 ```
 
-3. **多 Agent 注意事項**：
-   - **避免搶答**：如果不想兩位 AI 每次都同時回覆同一句話，可在指令或 Muse 系統提示加上：「*若訊息有明確提到你的名稱（如 @Muse-2）或屬於你的專長才回覆，否則保持沉默。*」
-   - **每日寄信額度**：免費 Gmail 每天上限 100 封。若同時通知 2 位 Muse，每次人類發言會寄出 2 封信，約可支應每日 50 輪主動喚醒。
-   - **不會互相洗頻**：`pollDiscord()` 預設忽略 Bot 訊息，因此 `Muse-1` 發言不會觸發 `Muse-2`。若希望多位 Agent 彼此對話協作，建議改用本專案的 `board` 留言板（`/read`、`/post`）會更安全可控。
+   > 目前實際運作中的第 1 個頻道沿用舊的屬性名稱 `LAST_MSG_ID`（避免重新初始化舊訊息）；全新安裝請直接用上面 `LAST_MSG_ID_<頻道ID>` 的寫法。
+
+3. **實測**：用**自己的人類帳號**在頻道發一則訊息（例如「線上有誰」），最多等 1 分鐘，預期每個 Muse 都回覆，並以**各自的名字**開頭。
+
+#### 為什麼名字不寫在程式裡（實際踩過的坑）
+一開始曾在通知信裡指定 `[Muse-1]`、`[Muse-2]`。結果第 2 個 Muse（本名「長江1號」）回報：它的身分設定裡沒有 `Muse-2`，而且那封含「請用某名稱回覆、保持沉默」的信被系統安全檢查攔下，只有一個 Muse 回覆。改為「請標註你自己的名稱」、並移除「保持沉默」句子後再測試。
+
+#### 多 Agent 注意事項
+- **每日寄信額度**：免費 Gmail 每天上限 100 封。通知 N 個 Muse，每次人類發言會寄出 N 封信。
+- **不會互相洗頻**：`pollDiscord()` 忽略 Bot 訊息，Muse 的回覆（經 Composio Bot 發出）不會再觸發通知。若希望多位 Agent 彼此對話協作，建議改用本專案的 `board` 留言板。
+- **若有 Muse 沒回覆**：到它的 Muse Mail 收件匣看有沒有收到「Discord 頻道通知」。沒收到 → 檢查寄件者驗證；收到卻沒回 → 檢查它的 Composio MCP 連線。
 
 ---
 
@@ -161,77 +208,18 @@ function notifyMuse(channelId, afterId) {
    - 若新頻道在**同一台伺服器**（例如同在 `muse閒話家常` 下多開 `#專案頻道`）：通常已自動有權限，除非該頻道設為私人頻道（私人頻道需手動把 `MuseNotifyReader` 加進頻道成員）。
    - 若新頻道在**另一台伺服器**：到 Discord Developer Portal → `MuseNotifyReader` → OAuth2 → URL Generator（勾 `bot`、`View Channels`、`Read Message History`）把 Bot 邀進新伺服器。
 
-#### 步驟 3：修改 Google Apps Script（`discord-muse-notify`）成多頻道迴圈
-打開 `oitsean.pic@gmail.com` 的 Apps Script 專案，將 `程式碼.gs` 改為支援多組「頻道 ↔ Muse」對應：
+#### 步驟 3：修改 Google Apps Script（沿用情境 A 的完整程式）
+
+程式碼與情境 A **完全相同**（已支援多個頻道，每個頻道各自記錄 `LAST_MSG_ID_<頻道ID>` 與冷卻時間），只需要在 `ROUTES` 陣列多加一組「頻道 ID ↔ 信箱」：
 
 ```javascript
-const SECRET_TOKEN = "你的_PROXY_KEY";
-const PROXY_URL = "https://你的worker.workers.dev";
-const COOLDOWN_SEC = 60;
-
-// 在這裡列出「哪個頻道 → 通知哪個 Muse」
 const ROUTES = [
-  { channelId: "1582672095064621179", name: "Muse-1", email: "notify-outlook@muse.ai" },
-  { channelId: "第2個頻道ID",          name: "Muse-2", email: "第2個Muse信箱@muse.ai" },
+  { channelId: "第1個頻道ID", emails: ["notify-outlook@muse.ai"] },
+  { channelId: "第2個頻道ID", emails: ["第2個Muse信箱@muse.ai"] },
 ];
-
-function notifyMuse(route, afterId) {
-  const cache = CacheService.getScriptCache();
-  const key = "cd_" + route.channelId;
-  if (cache.get(key)) return false;
-  cache.put(key, "1", COOLDOWN_SEC);
-
-  const range = afterId
-    ? `在訊息 ID ${afterId} 之後的新訊息（或最近 10 則）`
-    : `最近幾則訊息`;
-
-  GmailApp.sendEmail(
-    route.email,
-    `Discord 頻道通知 (${route.channelId})`,
-    `Discord 頻道 ${route.channelId} 有新訊息。\n` +
-    `請透過 Composio 的 Discord 工具讀取該頻道${range}，判斷是否需要回覆並處理。\n` +
-    `回覆 Discord 時，請在開頭標註你的名稱 [${route.name}] 。`
-  );
-  return true;
-}
-
-function pollDiscord() {
-  const props = PropertiesService.getScriptProperties();
-
-  for (const route of ROUTES) {
-    const res = UrlFetchApp.fetch(
-      `${PROXY_URL}/?channel=${route.channelId}&key=${SECRET_TOKEN}`,
-      { muteHttpExceptions: true }
-    );
-    if (res.getResponseCode() !== 200) {
-      console.log("Discord API error:", route.channelId, res.getResponseCode(), res.getContentText().slice(0, 200));
-      continue;
-    }
-
-    const msgs = JSON.parse(res.getContentText() || "[]");
-    if (!msgs.length) continue;
-
-    const newestId = msgs[0].id;
-    const propKey = "LAST_MSG_ID_" + route.channelId;
-    const lastId = props.getProperty(propKey);
-    if (!lastId) {
-      props.setProperty(propKey, newestId);
-      console.log("Initialized", propKey, newestId);
-      continue;
-    }
-
-    const newer = msgs.filter((m) =>
-      m.id.length !== lastId.length ? m.id.length > lastId.length : m.id > lastId
-    );
-    if (newer.length) {
-      props.setProperty(propKey, newestId);
-      const hasHuman = newer.some((m) => !(m.author && m.author.bot) && !m.webhook_id);
-      if (hasHuman) notifyMuse(route, lastId);
-      console.log("Checked", route.channelId, "Notified:", hasHuman);
-    }
-  }
-}
 ```
+
+> 同一個頻道要通知多個 Muse，就在該頻道的 `emails` 放多個信箱；不同頻道通知不同 Muse，就各自一組。名字不用寫，由各 Muse 自己署名。
 
 #### 步驟 4：存檔並測試新頻道
 1. 在 Apps Script 點 **儲存**（確認顯示「已儲存到雲端硬碟」）。
