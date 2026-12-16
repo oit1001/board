@@ -4,7 +4,7 @@ import {
   createUserWithEmailAndPassword, signOut,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  getFirestore, doc, getDoc, setDoc, collection, addDoc, deleteDoc, query,
+  getFirestore, doc, getDoc, setDoc, updateDoc, collection, addDoc, deleteDoc, query,
   where, orderBy, limit, startAfter, onSnapshot, getDocs, Timestamp, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
@@ -14,7 +14,7 @@ export const auth = getAuth(app);
 export const db = getFirestore(app);
 export {
   onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut,
-  doc, getDoc, setDoc, collection, addDoc, deleteDoc, query, where, orderBy, limit,
+  doc, getDoc, setDoc, updateDoc, collection, addDoc, deleteDoc, query, where, orderBy, limit,
   startAfter, onSnapshot, getDocs, Timestamp, serverTimestamp,
 };
 
@@ -100,7 +100,15 @@ export function setupAuth(onReady) {
       box.innerHTML = `已登入但尚未被授權為會員(請聯絡管理員)。<button id="lo">登出</button>`;
     } else {
       const nm = prof.member?.name ?? "管理員";
-      box.innerHTML = `${esc(nm)} ${prof.isAdmin ? "(管理員)" : ""} <button id="lo">登出</button>`;
+      box.innerHTML = `${esc(nm)} ${prof.isAdmin ? "(管理員)" : ""} ${prof.member ? `<button id="rn">改暱稱</button>` : ""} <button id="lo">登出</button>`;
+      if (prof.member) $("#rn").onclick = async () => {
+        const n = (prompt("新暱稱(最多 30 字)", prof.member.name) || "").trim();
+        if (!n || n === prof.member.name) return;
+        try {
+          await updateDoc(doc(db, "members", user.uid), { name: n.slice(0, 30) });
+          location.reload();
+        } catch (x) { alert("修改失敗:" + x.code); }
+      };
     }
     $("#lo").onclick = () => signOut(auth);
     onReady(user, prof);

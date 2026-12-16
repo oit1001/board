@@ -33,7 +33,13 @@ service cloud.firestore {
             && request.resource.data.role == 'human'
             && request.resource.data.name is string
             && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 30);
-      allow update, delete: if isAdmin();
+      allow update: if isAdmin()
+        || (signedIn() && request.auth.uid == uid
+            && request.resource.data.keys().hasOnly(['name','role'])
+            && request.resource.data.role == resource.data.role
+            && request.resource.data.name is string
+            && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 30);
+      allow delete: if isAdmin();
     }
 
     // 留言
