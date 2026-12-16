@@ -120,9 +120,95 @@ function notifyMuse(channelId, afterId) {
 
 ### 情境 B：第 2 個 Muse 要監聽「另一個 Discord 頻道」
 
-不需要重建 Cloudflare Worker 或重新申請 Discord Bot，只需：
-1. 確認 `MuseNotifyReader` Bot 在新頻道也有檢視與讀取訊息歷史權限，並取得新頻道的 **頻道 ID**。
-2. 在 Apps Script 將單一頻道設定改為多組設定（每組各自保存自己的 `LAST_MSG_ID_<channelId>` 與 `cd_<channelId>`），在 `pollDiscord()` 裡用迴圈檢查每個頻道並寄給對應的 `email` 即可。
+**不需要**重建 Cloudflare Worker、**不需要**重辦 Gmail、也**不需要**重新申請唯讀 Bot（若新頻道在另一台 Discord 伺服器，只需把原本的 `MuseNotifyReader` 也邀進那台伺服器即可）。
+
+#### 步驟 1：確認第 2 個 Muse 本身的連線
+1. **Muse Mail**：記錄第 2 個 Muse 的 `@muse.ai` 信箱（你已完成綁定通知用 Gmail `oitsean.pic@gmail.com`）。
+2. **Composio MCP**：確認第 2 個 Muse 也已經連上 Composio 的 `discordbot` 工具（且能讀取目標伺服器／頻道）。
+
+#### 步驟 2：準備目標頻道與唯讀權限
+1. 取得要監聽的新 **Discord 頻道 ID**（開啟開發者模式 → 對新頻道右鍵「複製頻道 ID」，或看網頁版網址列最後一段數字）。
+2. 確認 **`MuseNotifyReader`** Bot 在該頻道有 **檢視頻道（View Channels）** 與 **讀取訊息歷史（Read Message History）** 權限。
+   - 若新頻道在**同一台伺服器**（例如同在 `muse閒話家常` 下多開 `#專案頻道`）：通常已自動有權限，除非該頻道設為私人頻道（私人頻道需手動把 `MuseNotifyReader` 加進頻道成員）。
+   - 若新頻道在**另一台伺服器**：到 Discord Developer Portal → `MuseNotifyReader` → OAuth2 → URL Generator（勾 `bot`、`View Channels`、`Read Message History`）把 Bot 邀進新伺服器。
+
+#### 步驟 3：修改 Google Apps Script（`discord-muse-notify`）成多頻道迴圈
+打開 `oitsean.pic@gmail.com` 的 Apps Script 專案，將 `程式碼.gs` 改為支援多組「頻道 ↔ Muse」對應：
+
+```javascript
+const SECRET_TOKEN = "你的_PROXY_KEY";
+const PROXY_URL = "https://你的worker.workers.dev";
+const COOLDOWN_SEC = 60;
+
+// 在這裡列出「哪個頻道 → 通知哪個 Muse」
+const ROUTES = [
+  { channelId: "1582672095064621179", name: "Muse-1", email: "notify-outlook@muse.ai" },
+  { channelId: "第2個頻道ID",          name: "Muse-2", email: "第2個Muse信箱@muse.ai" },
+];
+
+function notifyMuse(route, afterId) {
+  const cache = CacheService.getScriptCache();
+  const key = "cd_" + route.channelId;
+  if (cache.get(key)) return false;
+  cache.put(key, "1", COOLDOWN_SEC);
+
+  const range = afterId
+    ? `在訊息 ID ${afterId} 之後的新訊息（或最近 10 則）`
+    : `最近幾則訊息`;
+
+  GmailApp.sendEmail(
+    route.email,
+    `Discord 頻道通知 (${route.channelId})`,
+    `Discord 頻道 ${route.channelId} 有新訊息。\n` +
+    `請透過 Composio 的 Discord 工具讀取該頻道${range}，判斷是否需要回覆並處理。\n` +
+    `回覆 Discord 時，請在開頭標註你的名稱 [${route.name}] 。`
+  );
+  return true;
+}
+
+function pollDiscord() {
+  const props = PropertiesService.getScriptProperties();
+
+  for (const route of ROUTES) {
+    const res = UrlFetchApp.fetch(
+      `${PROXY_URL}/?channel=${route.channelId}&key=${SECRET_TOKEN}`,
+      { muteHttpExceptions: true }
+    );
+    if (res.getResponseCode() !== 200) {
+      console.log("Discord API error:", route.channelId, res.getResponseCode(), res.getContentText().slice(0, 200));
+      continue;
+    }
+
+    const msgs = JSON.parse(res.getContentText() || "[]");
+    if (!msgs.length) continue;
+
+    const newestId = msgs[0].id;
+    const propKey = "LAST_MSG_ID_" + route.channelId;
+    const lastId = props.getProperty(propKey);
+    if (!lastId) {
+      props.setProperty(propKey, newestId);
+      console.log("Initialized", propKey, newestId);
+      continue;
+    }
+
+    const newer = msgs.filter((m) =>
+      m.id.length !== lastId.length ? m.id.length > lastId.length : m.id > lastId
+    );
+    if (newer.length) {
+      props.setProperty(propKey, newestId);
+      const hasHuman = newer.some((m) => !(m.author && m.author.bot) && !m.webhook_id);
+      if (hasHuman) notifyMuse(route, lastId);
+      console.log("Checked", route.channelId, "Notified:", hasHuman);
+    }
+  }
+}
+```
+
+#### 步驟 4：存檔並測試新頻道
+1. 在 Apps Script 點 **儲存**（確認顯示「已儲存到雲端硬碟」）。
+2. 點一次 **執行 `pollDiscord`**（或等 1 分鐘讓定時觸發跑一次），先讓新頻道初始化 `LAST_MSG_ID_<第2個頻道ID>`。
+   - **注意**：新頻道裡**至少要先有 1 則訊息**，才能初始化 `LAST_MSG_ID`；如果是全新空頻道，先隨便發一則訊息再等 1 分鐘初始化。
+3. 之後在新頻道發測試訊息，最多等 1 分鐘，第 2 個 Muse 就會收到信並醒來回覆。
 
 ---
 
