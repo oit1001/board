@@ -123,8 +123,37 @@ function notifyMuse(channelId, afterId) {
 **不需要**重建 Cloudflare Worker、**不需要**重辦 Gmail、也**不需要**重新申請唯讀 Bot（若新頻道在另一台 Discord 伺服器，只需把原本的 `MuseNotifyReader` 也邀進那台伺服器即可）。
 
 #### 步驟 1：確認第 2 個 Muse 本身的連線
-1. **Muse Mail**：記錄第 2 個 Muse 的 `@muse.ai` 信箱（你已完成綁定通知用 Gmail `oitsean.pic@gmail.com`）。
-2. **Composio MCP**：確認第 2 個 Muse 也已經連上 Composio 的 `discordbot` 工具（且能讀取目標伺服器／頻道）。
+1. **Muse Mail**：記錄第 2 個 Muse 的 `@muse.ai` 信箱，並在該 Muse 的 Muse Mail 設定中，把通知專用 Gmail（`oitsean.pic@gmail.com`）加入 **已驗證的電子郵件地址**。
+2. **Composio MCP**：第 2 個 Muse 也要連上 Composio 的 `discordbot` 工具。
+
+##### 1-A. 如何確認第 2 個 Muse 已連上 Composio MCP
+- **看設定**：第 2 個 Muse → 設定 → 連接器（Connectors / MCP），確認有 Composio 項目且狀態為已連接。
+- **直接測試（最準）**：對第 2 個 Muse 說「請用 Composio 的 Discord 工具讀取頻道 `<頻道ID>` 的最後一則訊息（先不要發送訊息）」。
+  - 成功：它能說出訊息內容或伺服器名稱。
+  - 失敗：找不到工具或未授權，需要照 1-B 加入連接器。
+
+##### 1-B. 如何為第 2 個 Muse 新增 Composio MCP 連接器
+兩個 Muse 填入**同一組 Composio 連線資訊**即可共用原本連好的 `discordbot`（同一個 Discord Bot，不必重新邀請）。
+
+1. **取得 Composio API Key（`x-consumer-api-key`）**
+   - 登入 [Composio Dashboard](https://dashboard.composio.dev/)（FOR YOU → Home）。
+   - 左下角點 **Settings** → 左側選 **Sessions & API Key**
+     （網址：`https://dashboard.composio.dev/<你的workspace>/~/connect/settings/sessions`）。
+   - 在 **API Key → Your API Key** 區塊，點 **Copy** 複製（眼睛圖示可顯示／隱藏）。
+   - **不要按 Regenerate**：重新產生會讓第 1 個 Muse 已使用的舊 Key 立即失效。
+   - 注意：首頁 `MCP` 卡片、`Connect Agents` 與各客戶端（VS Code 等）設定頁**不會顯示這把 Key**，只有上述 Settings 頁面有。
+2. **在第 2 個 Muse 新增連接器**：設定 → 連接器 → 新增 MCP（自訂連接器），填入：
+
+   | 欄位 | 值 |
+   |---|---|
+   | URL | `https://connect.composio.dev/mcp` |
+   | Header 名稱 | `x-consumer-api-key` |
+   | Header 值 | 剛複製的 Composio API Key |
+
+   （若該 Muse 的連接器只有單一 URL 欄位、沒有 Header 欄位，則改填 Composio 首頁 `MCP` 卡片中的完整網址，或直接照抄第 1 個 Muse 的連接器設定。）
+3. **用 1-A 的方式測試**，確認能讀到頻道訊息。
+
+> **安全提醒**：Composio API Key 等同帳號授權，請勿貼在聊天、程式碼或公開 repo。外洩時到同一頁按 **Regenerate** 重新產生，並同步更新所有 Muse 的連接器設定。
 
 #### 步驟 2：準備目標頻道與唯讀權限
 1. 取得要監聽的新 **Discord 頻道 ID**（開啟開發者模式 → 對新頻道右鍵「複製頻道 ID」，或看網頁版網址列最後一段數字）。
