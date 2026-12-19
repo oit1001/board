@@ -175,7 +175,7 @@ async function createDoc(type) {
 }
 
 function renderNotice() {
-  const show = !!user && (!!curNotice || !!user.isAdmin);
+  const show = !!user;
   $("#noticeBox").hidden = !show;
   if (!show) return;
   $("#noticeText").textContent = curNotice || "（目前尚無公告）";
