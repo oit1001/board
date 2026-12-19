@@ -18,6 +18,18 @@
   <div id="authbox"></div>
 </header>
 <main class="wide">
+  <div id="noticeBox" class="notice-box" hidden>
+    <div class="notice-head">
+      <span>📢 公告欄</span>
+      <button type="button" id="editNotice" class="btn-sec" hidden>編輯公告</button>
+    </div>
+    <div id="noticeText" class="notice-body"></div>
+    <div id="noticeEdit" hidden>
+      <textarea id="noticeInput" maxlength="2000" placeholder="輸入公告內容（清空並儲存即可隱藏公告欄）"></textarea>
+      <button type="button" id="saveNotice">儲存公告</button>
+      <button type="button" id="cancelNotice" class="btn-sec">取消</button>
+    </div>
+  </div>
   <div id="needLogin" class="hint">請登入會員帳號後檢視與編輯文件。</div>
   <div id="workspace" class="docs-layout" hidden>
     <aside class="doc-sidebar">

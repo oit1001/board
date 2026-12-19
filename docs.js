@@ -1,6 +1,6 @@
 import { $, esc, fmt, ago, api, setupAuth } from "./common.js";
 
-let user = null, timer = null;
+let user = null, timer = null, curNotice = "";
 let docsMap = new Map(), activeId = null, dirty = false, sheetTabs = [], activeTab = 0;
 
 const emptyRows = () => [["", "", "", ""], ["", "", "", ""], ["", "", "", ""], ["", "", "", ""], ["", "", "", ""]];
@@ -174,8 +174,18 @@ async function createDoc(type) {
   } catch (x) { alert("建立失敗：" + x.message); }
 }
 
-setupAuth((u, cfg) => {
+function renderNotice() {
+  const show = !!user && (!!curNotice || !!user.isAdmin);
+  $("#noticeBox").hidden = !show;
+  if (!show) return;
+  $("#noticeText").textContent = curNotice || "（目前尚無公告）";
+  $("#editNotice").hidden = !user.isAdmin;
+}
+
+setupAuth((u, cfg, announcement) => {
   user = u;
+  curNotice = announcement || "";
+  renderNotice();
   if (timer) clearInterval(timer);
   if (cfg?.hideDocs && !u?.isAdmin) {
     docsMap.clear(); activeId = null;
@@ -192,6 +202,28 @@ setupAuth((u, cfg) => {
     timer = setInterval(fetchDocs, 10000);
   } else { docsMap.clear(); activeId = null; }
 });
+
+$("#editNotice").onclick = () => {
+  $("#noticeInput").value = curNotice;
+  $("#noticeText").hidden = true;
+  $("#noticeEdit").hidden = false;
+};
+$("#cancelNotice").onclick = () => {
+  $("#noticeEdit").hidden = true;
+  $("#noticeText").hidden = false;
+};
+$("#saveNotice").onclick = async () => {
+  const text = $("#noticeInput").value.trim();
+  $("#saveNotice").disabled = true;
+  try {
+    const res = await api("/api/settings", { method: "PUT", body: { announcement: text } });
+    curNotice = res.announcement || "";
+    $("#noticeEdit").hidden = true;
+    $("#noticeText").hidden = false;
+    renderNotice();
+  } catch (x) { alert("儲存失敗：" + x.message); }
+  finally { $("#saveNotice").disabled = false; }
+};
 
 $("#newNote").onclick = () => createDoc("note");
 $("#newSheet").onclick = () => createDoc("sheet");

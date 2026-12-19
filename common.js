@@ -63,11 +63,11 @@ export function applyNav(cfg, isAdmin) {
 
 export async function setupAuth(onReady) {
   const box = $("#authbox");
-  let user = null, cfg = {};
+  let user = null, cfg = {}, announcement = "";
   try {
     if (getToken()) {
       const me = await api("/api/me");
-      user = me.user; cfg = me.settings;
+      user = me.user; cfg = me.settings; announcement = me.announcement || "";
     } else {
       cfg = await api("/api/settings");
     }
@@ -152,5 +152,5 @@ export async function setupAuth(onReady) {
     catch (x) { alert("修改失敗：" + x.message); }
   };
   $("#lo").onclick = () => { sessionStorage.removeItem(VIEW_MEMBER_KEY); setToken(""); location.reload(); };
-  onReady(effectiveUser, cfg);
+  onReady(effectiveUser, cfg, announcement);
 }

@@ -149,7 +149,8 @@ export default {
     if (!me) return json({ error: "未登入或憑證過期" }, 401);
 
     if (path === "/api/me" && m === "GET") {
-      return json({ user: pubUser(me), settings: await getPublicSettings(env.DB) });
+      const ann = await env.DB.prepare("SELECT value FROM settings WHERE key = 'announcement'").first();
+      return json({ user: pubUser(me), settings: await getPublicSettings(env.DB), announcement: ann?.value || "" });
     }
     if (path === "/api/me/name" && m === "PUT") {
       const name = String(body.name || "").trim().slice(0, 30);
@@ -174,7 +175,12 @@ export default {
             .bind(k, body[k] ? "true" : "false").run();
         }
       }
-      return json({ ok: true, settings: await getPublicSettings(env.DB) });
+      if ("announcement" in body) {
+        await env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('announcement', ?)")
+          .bind(String(body.announcement || "").slice(0, 2000)).run();
+      }
+      const ann = await env.DB.prepare("SELECT value FROM settings WHERE key = 'announcement'").first();
+      return json({ ok: true, settings: await getPublicSettings(env.DB), announcement: ann?.value || "" });
     }
 
     if (path === "/api/agent-password" && m === "PUT") {
