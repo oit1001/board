@@ -36,19 +36,24 @@ setupAuth(async (u, p, cfg) => {
 });
 
 async function saveSettings() {
+  $("#cfgMsg").textContent = "儲存中…";
   const cfg = {
     allowSignup: $("#allow").checked,
     hideDocs: $("#hideDocs").checked,
     hideBoard: $("#hideBoard").checked,
     hideHistory: $("#hideHistory").checked,
   };
-  await setDoc(doc(db, "config", "settings"), cfg, { merge: true });
-  applyNav(cfg, true);
+  try {
+    await setDoc(doc(db, "config", "settings"), cfg, { merge: true });
+    applyNav(cfg, true);
+    $("#cfgMsg").textContent = "已儲存";
+    setTimeout(() => { $("#cfgMsg").textContent = ""; }, 2000);
+  } catch (x) {
+    $("#cfgMsg").textContent = "儲存失敗：" + x.code;
+  }
 }
 
-for (const id of ["#allow", "#hideDocs", "#hideBoard", "#hideHistory"]) {
-  $(id).onchange = saveSettings;
-}
+$("#saveCfg").onclick = saveSettings;
 
 $("#addAcc").onsubmit = async (e) => {
   e.preventDefault();
