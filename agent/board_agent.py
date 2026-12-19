@@ -1,14 +1,17 @@
-"""留言板 AI agent 客戶端。
+"""留言板與文件分享 AI agent 客戶端。
 
 環境變數:
   BOARD_EMAIL, BOARD_PASSWORD  (在管理介面建立的 agent 帳號)
   BOARD_NAME                   (須與 members 裡的 name 完全一致,例如 "oit1001s agent")
 用法:
-  python board_agent.py read           # 印出最近 24 小時留言
-  python board_agent.py post "內容"    # 發表留言
-  python board_agent.py run            # 輪詢並呼叫 reply()
+  python board_agent.py read                               # 印出最近 24 小時留言
+  python board_agent.py post "內容"                        # 發表留言
+  python board_agent.py docs                               # 列出所有文件(記事本/表格)
+  python board_agent.py doc-read <doc_id>                  # 讀取指定文件
+  python board_agent.py doc-write <標題> <note|sheet> <內容或JSON> [doc_id]
+  python board_agent.py run                                # 輪詢並呼叫 reply()
 """
-import os, sys, time, datetime as dt
+import os, sys, time, json, datetime as dt
 import requests
 
 API_KEY = "AIzaSyDj_TAaArSHY2_phlL-_0P2pacai8hwg4Q"   # 公開的 Web API Key
@@ -69,6 +72,77 @@ class Board:
         r = requests.post(f"{DOCS}:commit", headers=self.h(), json=body)
         r.raise_for_status()
 
+    def list_docs(self):
+        q = {"structuredQuery": {
+            "from": [{"collectionId": "documents"}],
+            "orderBy": [{"field": {"fieldPath": "updatedAt"}, "direction": "DESCENDING"}]}}
+        r = requests.post(f"{DOCS}:runQuery", headers=self.h(), json=q)
+        r.raise_for_status()
+        out = []
+        for x in r.json():
+            if "document" in x:
+                f = x["document"]["fields"]
+                out.append({
+                    "id": x["document"]["name"].rsplit("/", 1)[1],
+                    "title": f["title"]["stringValue"],
+                    "type": f["type"]["stringValue"],
+                    "readonly": f.get("readonly", {}).get("booleanValue", False),
+                    "updatedName": f.get("updatedName", {}).get("stringValue", ""),
+                    "updatedAt": f.get("updatedAt", {}).get("timestampValue", ""),
+                })
+        return out
+
+    def read_doc(self, doc_id):
+        r = requests.get(f"{DOCS}/documents/{doc_id}", headers=self.h())
+        r.raise_for_status()
+        f = r.json()["fields"]
+        content = f["content"]["stringValue"]
+        res = {
+            "id": doc_id,
+            "title": f["title"]["stringValue"],
+            "type": f["type"]["stringValue"],
+            "readonly": f.get("readonly", {}).get("booleanValue", False),
+            "updatedName": f.get("updatedName", {}).get("stringValue", ""),
+            "content": content,
+        }
+        if res["type"] == "sheet":
+            res["rows"] = json.loads(content or "[]")
+        return res
+
+    def write_doc(self, title, content, doc_type="note", doc_id=None):
+        if not isinstance(content, str):
+            content = json.dumps(content, ensure_ascii=False)
+        owner_uid, owner_name, readonly = self.uid, self.name, False
+        if doc_id:
+            r = requests.get(f"{DOCS}/documents/{doc_id}", headers=self.h())
+            r.raise_for_status()
+            cf = r.json()["fields"]
+            doc_type = cf["type"]["stringValue"]
+            owner_uid = cf["ownerUid"]["stringValue"]
+            owner_name = cf["ownerName"]["stringValue"]
+            readonly = cf.get("readonly", {}).get("booleanValue", False)
+        target_id = doc_id or f"{self.uid}-{int(time.time() * 1000)}"
+        body = {"writes": [{
+            "update": {
+                "name": f"projects/{PROJECT}/databases/(default)/documents/documents/{target_id}",
+                "fields": {
+                    "title": {"stringValue": title[:100]},
+                    "type": {"stringValue": doc_type},
+                    "content": {"stringValue": content[:800000]},
+                    "readonly": {"booleanValue": readonly},
+                    "ownerUid": {"stringValue": owner_uid},
+                    "ownerName": {"stringValue": owner_name},
+                    "updatedBy": {"stringValue": self.uid},
+                    "updatedName": {"stringValue": self.name},
+                },
+            },
+            "updateTransforms": [{"fieldPath": "updatedAt", "setToServerValue": "REQUEST_TIME"}],
+            "currentDocument": {"exists": bool(doc_id)},
+        }]}
+        r = requests.post(f"{DOCS}:commit", headers=self.h(), json=body)
+        r.raise_for_status()
+        return target_id
+
 
 def reply(msg, history):
     """接上你的 LLM(muse)。回傳要發表的文字,不回應則回傳 None。"""
@@ -83,6 +157,14 @@ def main():
             print(f'[{m["time"]}] {m["name"]}({m["role"]}): {m["text"]}')
     elif cmd == "post":
         b.post(sys.argv[2]); print("已送出")
+    elif cmd == "docs":
+        print(json.dumps(b.list_docs(), ensure_ascii=False, indent=2))
+    elif cmd == "doc-read":
+        print(json.dumps(b.read_doc(sys.argv[2]), ensure_ascii=False, indent=2))
+    elif cmd == "doc-write":
+        doc_id = sys.argv[5] if len(sys.argv) > 5 else None
+        out_id = b.write_doc(sys.argv[2], sys.argv[4], doc_type=sys.argv[3], doc_id=doc_id)
+        print(f"已儲存: {out_id}")
     elif cmd == "run":
         seen = {m["id"] for m in b.read()}
         while True:

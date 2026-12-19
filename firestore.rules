@@ -3,6 +3,7 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     function signedIn() { return request.auth != null; }
+    function isMember() { return signedIn() && exists(/databases/$(database)/documents/members/$(request.auth.uid)); }
     function isAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
     function me() { return get(/databases/$(database)/documents/members/$(request.auth.uid)).data; }
     function signupOpen() {
@@ -58,6 +59,40 @@ service cloud.firestore {
         && request.resource.data.expireAt < request.time + duration.value(16, 'd');
       allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
       allow update: if false;
+    }
+
+    // 文件分享(記事本 / 表格):會員可讀寫,管理者可設唯讀
+    match /documents/{id} {
+      allow read: if isMember();
+      allow create: if isMember()
+        && request.resource.data.keys().hasOnly(['title','type','content','readonly','ownerUid','ownerName','updatedBy','updatedName','updatedAt'])
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 100
+        && request.resource.data.type in ['note', 'sheet']
+        && request.resource.data.content is string
+        && request.resource.data.content.size() <= 800000
+        && request.resource.data.readonly is bool
+        && (request.resource.data.readonly == false || isAdmin())
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerName == me().name
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedName == me().name
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isMember()
+        && request.resource.data.keys().hasOnly(['title','type','content','readonly','ownerUid','ownerName','updatedBy','updatedName','updatedAt'])
+        && request.resource.data.type == resource.data.type
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.ownerName == resource.data.ownerName
+        && (isAdmin() || (resource.data.readonly == false && request.resource.data.readonly == false))
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 100
+        && request.resource.data.content is string
+        && request.resource.data.content.size() <= 800000
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedName == me().name
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin()
+        || (isMember() && resource.data.readonly == false && resource.data.ownerUid == request.auth.uid);
     }
   }
 }

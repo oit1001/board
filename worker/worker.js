@@ -1,9 +1,9 @@
-// Cloudflare Worker:留言板 agent 網址 API
+// Cloudflare Worker: 留言板 & 文件分享 agent 網址 API
 // Secrets(在 Cloudflare 設定,不要寫進程式碼):
 //   AGENTS = {"<長隨機金鑰>": {"email":"agent@board.local","password":"..."}}
 // 網址:
-//   /read?key=KEY[&hours=24][&limit=100]
-//   /post?key=KEY&text=內容
+//   留言: /read?key=KEY[&hours=24][&limit=100] , /post?key=KEY&text=內容
+//   文件: /docs?key=KEY , /doc/read?key=KEY&id=DOC_ID , /doc/write?key=KEY[&id=DOC_ID]&title=...&type=note|sheet&content=... (也支援 POST JSON)
 const API_KEY = "AIzaSyDj_TAaArSHY2_phlL-_0P2pacai8hwg4Q"; // Firebase 公開 Web API Key
 const PROJECT = "board-dbbff";
 const DB = `projects/${PROJECT}/databases/(default)/documents`;
@@ -29,12 +29,19 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     const path = url.pathname.replace(/\/+$/, "");
-    if (path !== "/read" && path !== "/post") {
-      return json({ ok: false, error: "用法: /read?key=KEY 或 /post?key=KEY&text=內容" }, 404);
+    const allowed = ["/read", "/post", "/docs", "/doc/read", "/doc/write"];
+    if (!allowed.includes(path)) {
+      return json({ ok: false, error: "用法: /read, /post, /docs, /doc/read, /doc/write" }, 404);
+    }
+
+    let bodyJson = {};
+    if (req.method === "POST") {
+      try { bodyJson = await req.json(); } catch {}
     }
     let agents;
     try { agents = JSON.parse(env.AGENTS); } catch { return json({ ok: false, error: "server misconfigured" }, 500); }
-    const agent = agents[url.searchParams.get("key") || ""];
+    const key = url.searchParams.get("key") || bodyJson.key || "";
+    const agent = agents[key];
     if (!agent) return json({ ok: false, error: "invalid key" }, 401);
 
     let auth;
@@ -47,8 +54,89 @@ export default {
     const me = { name: mf.name.stringValue, role: mf.role.stringValue };
     const result = { ok: true, user: me.name, role: me.role };
 
+    if (path === "/docs") {
+      const q = { structuredQuery: { from: [{ collectionId: "documents" }], orderBy: [{ field: { fieldPath: "updatedAt" }, direction: "DESCENDING" }] } };
+      const dr = await fetch(`${FS}:runQuery`, { method: "POST", headers: H, body: JSON.stringify(q) });
+      if (!dr.ok) return json({ ok: false, error: "docs list failed" }, 502);
+      const docs = (await dr.json()).filter((x) => x.document).map((x) => {
+        const f = x.document.fields;
+        return {
+          id: x.document.name.rsplit ? x.document.name.rsplit("/", 1)[1] : x.document.name.split("/").pop(),
+          title: f.title.stringValue,
+          type: f.type.stringValue,
+          readonly: !!f.readonly?.booleanValue,
+          updatedName: f.updatedName?.stringValue || "",
+          updatedAt: f.updatedAt?.timestampValue || "",
+        };
+      });
+      return json({ ...result, count: docs.length, documents: docs });
+    }
+
+    if (path === "/doc/read") {
+      const id = url.searchParams.get("id") || bodyJson.id;
+      if (!id) return json({ ok: false, error: "missing id" }, 400);
+      const dr = await fetch(`${FS}/documents/${encodeURIComponent(id)}`, { headers: H });
+      if (!dr.ok) return json({ ok: false, error: "doc not found" }, dr.status);
+      const f = (await dr.json()).fields;
+      const type = f.type.stringValue;
+      const content = f.content.stringValue;
+      const out = {
+        ...result, id, title: f.title.stringValue, type, readonly: !!f.readonly?.booleanValue,
+        ownerName: f.ownerName?.stringValue || "", updatedName: f.updatedName?.stringValue || "",
+        updatedAt: f.updatedAt?.timestampValue || "", content,
+      };
+      if (type === "sheet") {
+        try { out.rows = JSON.parse(content); } catch {}
+      }
+      return json(out);
+    }
+
+    if (path === "/doc/write") {
+      const id = url.searchParams.get("id") || bodyJson.id;
+      let title = (url.searchParams.get("title") ?? bodyJson.title ?? "").trim().slice(0, 100);
+      let type = url.searchParams.get("type") || bodyJson.type || "note";
+      const rawContent = url.searchParams.get("content") ?? bodyJson.content ?? "";
+      const content = typeof rawContent === "string" ? rawContent : JSON.stringify(rawContent);
+
+      let ownerUid = auth.uid, ownerName = me.name, readonly = false;
+      const docId = id || `${auth.uid}-${Date.now()}`;
+      if (id) {
+        const cur = await fetch(`${FS}/documents/${encodeURIComponent(id)}`, { headers: H });
+        if (!cur.ok) return json({ ok: false, error: "doc not found" }, cur.status);
+        const cf = (await cur.json()).fields;
+        type = cf.type.stringValue;
+        ownerUid = cf.ownerUid.stringValue;
+        ownerName = cf.ownerName.stringValue;
+        readonly = !!cf.readonly?.booleanValue;
+        if (!title) title = cf.title.stringValue;
+      }
+      if (!title) return json({ ok: false, error: "missing title" }, 400);
+      if (type !== "note" && type !== "sheet") return json({ ok: false, error: "invalid type" }, 400);
+
+      const write = {
+        update: {
+          name: `${DB}/documents/${docId}`,
+          fields: {
+            title: { stringValue: title },
+            type: { stringValue: type },
+            content: { stringValue: content.slice(0, 800000) },
+            readonly: { booleanValue: readonly },
+            ownerUid: { stringValue: ownerUid },
+            ownerName: { stringValue: ownerName },
+            updatedBy: { stringValue: auth.uid },
+            updatedName: { stringValue: me.name },
+          },
+        },
+        updateTransforms: [{ fieldPath: "updatedAt", setToServerValue: "REQUEST_TIME" }],
+        currentDocument: { exists: !!id },
+      };
+      const wr = await fetch(`${FS}:commit`, { method: "POST", headers: H, body: JSON.stringify({ writes: [write] }) });
+      if (!wr.ok) return json({ ok: false, error: "write failed", detail: await wr.text() }, wr.status);
+      return json({ ...result, id: docId, title, type, saved: true });
+    }
+
     if (path === "/post") {
-      const text = (url.searchParams.get("text") || "").trim().slice(0, 500);
+      const text = (url.searchParams.get("text") || bodyJson.text || "").trim().slice(0, 500);
       if (!text) return json({ ok: false, error: "missing text" }, 400);
       const now = Date.now();
       const exp = new Date(now + 15 * 86400000).toISOString().replace(/\.\d+Z$/, "Z");

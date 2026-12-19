@@ -7,9 +7,34 @@ nav a.on{color:#fff;border-bottom:2px solid #58a6ff}
 #authbox{margin-left:auto;font-size:14px}
 #authbox form{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 main{max-width:760px;margin:16px auto;padding:0 12px}
+main.wide{max-width:1160px}
 input,textarea,button{font:inherit;padding:6px 8px;border:1px solid #ccc;border-radius:6px}
-button{background:#2da44e;color:#fff;border-color:#2da44e;cursor:pointer}
+button,.btn-sec{background:#2da44e;color:#fff;border-color:#2da44e;cursor:pointer}
+.btn-sec{background:#fff;color:#24292f;border:1px solid #d0d7de}
+.file-btn{display:inline-block;padding:6px 10px;border-radius:6px;font-size:14px}
 textarea{width:100%;height:80px;margin-bottom:6px}
+.docs-layout{display:grid;grid-template-columns:260px 1fr;gap:14px;align-items:start}
+@media(max-width:720px){.docs-layout{grid-template-columns:1fr}}
+.doc-sidebar,.doc-editor{background:#fff;border-radius:8px;padding:12px;box-shadow:0 1px 2px #0002}
+.doc-actions{display:flex;gap:6px;margin-bottom:10px}
+.doc-actions button{flex:1;font-size:13px;padding:6px}
+.doc-item{padding:8px 10px;border-radius:6px;cursor:pointer;border:1px solid transparent;margin-bottom:4px}
+.doc-item:hover{background:#f6f8fa}
+.doc-item.on{background:#ddf4ff;border-color:#54aeff}
+.doc-item-title{font-weight:600;font-size:14px;word-break:break-word}
+.doc-item-sub{font-size:12px;color:#57606a;margin-top:2px}
+.editor-bar,.sheet-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.editor-bar input[type="text"],.editor-bar #docTitle{flex:1;min-width:160px;font-weight:600}
+.note-area{height:420px;font-family:inherit;line-height:1.6;resize:vertical}
+.sheet-grid{overflow:auto;max-height:460px;border:1px solid #d0d7de;border-radius:6px}
+.sheet-grid table{border-collapse:collapse;width:max-content;min-width:100%}
+.sheet-grid th{background:#f6f8fa;color:#57606a;font-size:12px;padding:4px 8px;border:1px solid #d0d7de;position:sticky;top:0;z-index:1}
+.sheet-grid td{border:1px solid #d0d7de;padding:0;min-width:110px}
+.sheet-grid td input{width:100%;border:0;border-radius:0;padding:5px 7px;background:transparent}
+.sheet-grid td input:focus{outline:2px solid #0969da;background:#fff}
+.ro-banner,.warn-banner{padding:6px 10px;border-radius:6px;font-size:13px;margin-bottom:8px}
+.ro-banner{background:#fff8c5;border:1px solid #d4a72c}
+.warn-banner{background:#ffebe9;border:1px solid #ff8182}
 .filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px}
 .msg{background:#fff;border-radius:8px;padding:10px 12px;margin:8px 0;box-shadow:0 1px 2px #0002}
 .meta{font-size:13px;color:#555;display:flex;gap:8px;align-items:center;flex-wrap:wrap}

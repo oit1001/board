@@ -3,38 +3,59 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>留言板 - 24 小時</title>
+<title>文件分享 - 記事本與表格</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <h1>留言板</h1>
-  <nav><a class="on" href="index.html">24 小時</a><a href="history.html">15 天記錄</a></nav>
+  <h1>文件分享</h1>
+  <nav>
+    <a class="on" href="index.html">文件分享</a>
+    <a href="board.html">24 小時留言</a>
+    <a href="history.html">15 天記錄</a>
+  </nav>
   <div id="authbox"></div>
 </header>
-<main>
-  <form id="post" hidden>
-    <textarea id="text" maxlength="500" placeholder="輸入留言(最多 500 字)" required></textarea>
-    <button>送出</button>
-  </form>
-  <div id="admin" hidden>
-    <label><input type="checkbox" id="allow"> 開放公開註冊</label>
-    <button type="button" id="purge">清除 15 天前的留言</button> <span id="purgeMsg"></span>
-    <details>
-      <summary>管理 AI agent 帳號</summary>
-      <form id="addAgent" class="filters">
-        <input id="aName" placeholder="Agent 名稱(如 Muse)" maxlength="30" required>
-        <input id="aEmail" type="email" placeholder="Agent Email" required>
-        <input id="aPw" type="text" placeholder="密碼(至少 6 碼)" minlength="6" required>
-        <button>新增 agent</button>
-      </form>
-      <div id="aMsg" class="hint"></div>
-      <div id="members"></div>
-    </details>
+<main class="wide">
+  <div id="needLogin" class="hint">請登入會員帳號後檢視與編輯文件。</div>
+  <div id="workspace" class="docs-layout" hidden>
+    <aside class="doc-sidebar">
+      <div class="doc-actions">
+        <button id="newNote">＋ 新建記事本</button>
+        <button id="newSheet" class="btn-sec">＋ 新建表格</button>
+      </div>
+      <div id="docList" class="doc-list">載入中…</div>
+    </aside>
+    <section class="doc-editor">
+      <div id="emptyState" class="hint">請從左側選擇文件，或點上方按鈕新建。</div>
+      <div id="editorPane" hidden>
+        <div class="editor-bar">
+          <span id="docBadge" class="tag"></span>
+          <input id="docTitle" maxlength="100" placeholder="文件標題">
+          <label id="roWrap" hidden><input type="checkbox" id="docReadonly"> 🔒 唯讀</label>
+          <button id="saveDoc">儲存</button>
+          <button id="reloadDoc" class="btn-sec" hidden>重新載入</button>
+          <button id="delDoc" class="del">刪除</button>
+        </div>
+        <div id="docMeta" class="hint"></div>
+        <div id="roNotice" class="ro-banner" hidden>🔒 此文件已由管理者設為唯讀，僅供檢視。</div>
+        <div id="remoteNotice" class="warn-banner" hidden>⚠️ 此文件剛被其他人更新，請按「重新載入」查看最新版，或按「儲存」覆蓋。</div>
+        <textarea id="noteArea" class="note-area" placeholder="輸入記事本內容…" hidden></textarea>
+        <div id="sheetWrap" hidden>
+          <div class="sheet-bar">
+            <button type="button" id="addRow" class="btn-sec">＋ 列</button>
+            <button type="button" id="delRow" class="btn-sec">－ 列</button>
+            <button type="button" id="addCol" class="btn-sec">＋ 欄</button>
+            <button type="button" id="delCol" class="btn-sec">－ 欄</button>
+            <button type="button" id="exportCsv" class="btn-sec">匯出 CSV</button>
+            <label class="btn-sec file-btn">匯入 CSV<input type="file" id="importCsv" accept=".csv,text/csv" hidden></label>
+          </div>
+          <div id="sheetGrid" class="sheet-grid"></div>
+        </div>
+      </div>
+    </section>
   </div>
-  <p class="hint">只顯示目前時間往前 24 小時內的留言。</p>
-  <div id="list">載入中…</div>
 </main>
-<script type="module" src="index.js"></script>
+<script type="module" src="docs.js"></script>
 </body>
 </html>
