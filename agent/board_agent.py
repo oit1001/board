@@ -112,7 +112,7 @@ class Board:
     def write_doc(self, title, content, doc_type="note", doc_id=None):
         if not isinstance(content, str):
             content = json.dumps(content, ensure_ascii=False)
-        owner_uid, owner_name, readonly = self.uid, self.name, False
+        owner_uid, owner_name, readonly, deletable = self.uid, self.name, False, False
         if doc_id:
             r = requests.get(f"{DOCS}/documents/{doc_id}", headers=self.h())
             r.raise_for_status()
@@ -121,6 +121,7 @@ class Board:
             owner_uid = cf["ownerUid"]["stringValue"]
             owner_name = cf["ownerName"]["stringValue"]
             readonly = cf.get("readonly", {}).get("booleanValue", False)
+            deletable = cf.get("deletable", {}).get("booleanValue", False)
         target_id = doc_id or f"{self.uid}-{int(time.time() * 1000)}"
         body = {"writes": [{
             "update": {
@@ -130,6 +131,7 @@ class Board:
                     "type": {"stringValue": doc_type},
                     "content": {"stringValue": content[:800000]},
                     "readonly": {"booleanValue": readonly},
+                    "deletable": {"booleanValue": deletable},
                     "ownerUid": {"stringValue": owner_uid},
                     "ownerName": {"stringValue": owner_name},
                     "updatedBy": {"stringValue": self.uid},

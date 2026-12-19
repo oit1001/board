@@ -61,11 +61,11 @@ service cloud.firestore {
       allow update: if false;
     }
 
-    // 文件分享(記事本 / 表格):會員可讀寫,管理者可設唯讀
+    // 文件分享(記事本 / 表格):會員可讀寫,管理者可設唯讀與解除不可刪除
     match /documents/{id} {
       allow read: if isMember();
       allow create: if isMember()
-        && request.resource.data.keys().hasOnly(['title','type','content','readonly','ownerUid','ownerName','updatedBy','updatedName','updatedAt'])
+        && request.resource.data.keys().hasOnly(['title','type','content','readonly','deletable','ownerUid','ownerName','updatedBy','updatedName','updatedAt'])
         && request.resource.data.title is string
         && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 100
         && request.resource.data.type in ['note', 'sheet']
@@ -73,17 +73,21 @@ service cloud.firestore {
         && request.resource.data.content.size() <= 800000
         && request.resource.data.readonly is bool
         && (request.resource.data.readonly == false || isAdmin())
+        && request.resource.data.deletable is bool
+        && (request.resource.data.deletable == false || isAdmin())
         && request.resource.data.ownerUid == request.auth.uid
         && request.resource.data.ownerName == me().name
         && request.resource.data.updatedBy == request.auth.uid
         && request.resource.data.updatedName == me().name
         && request.resource.data.updatedAt == request.time;
       allow update: if isMember()
-        && request.resource.data.keys().hasOnly(['title','type','content','readonly','ownerUid','ownerName','updatedBy','updatedName','updatedAt'])
+        && request.resource.data.keys().hasOnly(['title','type','content','readonly','deletable','ownerUid','ownerName','updatedBy','updatedName','updatedAt'])
         && request.resource.data.type == resource.data.type
         && request.resource.data.ownerUid == resource.data.ownerUid
         && request.resource.data.ownerName == resource.data.ownerName
         && (isAdmin() || (resource.data.readonly == false && request.resource.data.readonly == false))
+        && request.resource.data.deletable is bool
+        && (isAdmin() || request.resource.data.deletable == resource.data.get('deletable', false))
         && request.resource.data.title is string
         && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 100
         && request.resource.data.content is string
@@ -91,8 +95,9 @@ service cloud.firestore {
         && request.resource.data.updatedBy == request.auth.uid
         && request.resource.data.updatedName == me().name
         && request.resource.data.updatedAt == request.time;
-      allow delete: if isAdmin()
-        || (isMember() && resource.data.readonly == false && resource.data.ownerUid == request.auth.uid);
+      allow delete: if isMember()
+        && resource.data.get('deletable', false) == true
+        && (isAdmin() || (resource.data.readonly == false && resource.data.ownerUid == request.auth.uid));
     }
   }
 }

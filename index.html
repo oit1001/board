@@ -29,15 +29,21 @@
     <section class="doc-editor">
       <div id="emptyState" class="hint">請從左側選擇文件，或點上方按鈕新建。</div>
       <div id="editorPane" hidden>
-        <div class="editor-bar">
-          <span id="docBadge" class="tag"></span>
-          <input id="docTitle" maxlength="100" placeholder="文件標題">
-          <label id="roWrap" hidden><input type="checkbox" id="docReadonly"> 🔒 唯讀</label>
-          <button id="saveDoc">儲存</button>
-          <button id="reloadDoc" class="btn-sec" hidden>重新載入</button>
-          <button id="delDoc" class="del">刪除</button>
+        <div class="editor-sticky">
+          <div class="editor-actions">
+            <span id="docBadge" class="tag"></span>
+            <label id="roWrap" hidden><input type="checkbox" id="docReadonly"> 🔒 唯讀</label>
+            <label id="delWrap" hidden><input type="checkbox" id="docDeletable"> 允許刪除</label>
+            <span class="spacer"></span>
+            <button id="saveDoc">儲存</button>
+            <button id="reloadDoc" class="btn-sec" hidden>重新載入</button>
+            <button id="delDoc" class="del">刪除</button>
+          </div>
+          <div class="editor-bar">
+            <input id="docTitle" maxlength="100" placeholder="文件標題">
+          </div>
+          <div id="docMeta" class="hint"></div>
         </div>
-        <div id="docMeta" class="hint"></div>
         <div id="roNotice" class="ro-banner" hidden>🔒 此文件已由管理者設為唯讀，僅供檢視。</div>
         <div id="remoteNotice" class="warn-banner" hidden>⚠️ 此文件剛被其他人更新，請按「重新載入」查看最新版，或按「儲存」覆蓋。</div>
         <textarea id="noteArea" class="note-area" placeholder="輸入記事本內容…" hidden></textarea>

@@ -78,7 +78,7 @@ function openDoc(id) {
   activeId = id; dirty = false;
   $("#emptyState").hidden = true; $("#editorPane").hidden = false; $("#remoteNotice").hidden = true; $("#reloadDoc").hidden = true;
   const editable = !d.readonly || !!prof?.isAdmin;
-  const canDelete = !!prof?.isAdmin || (!d.readonly && d.ownerUid === user?.uid);
+  const canDelete = !!d.deletable && (!!prof?.isAdmin || (!d.readonly && d.ownerUid === user?.uid));
   const t = d.updatedAt?.toDate?.() ?? new Date();
 
   $("#docBadge").textContent = d.type === "sheet" ? "📊 表格" : "📝 記事本";
@@ -88,6 +88,8 @@ function openDoc(id) {
   $("#docMeta").textContent = `建立：${d.ownerName || "-"} ｜ 最後修改：${d.updatedName || "-"}（${fmt(t)}）`;
   $("#roWrap").hidden = !prof?.isAdmin;
   $("#docReadonly").checked = !!d.readonly;
+  $("#delWrap").hidden = !prof?.isAdmin;
+  $("#docDeletable").checked = !!d.deletable;
   $("#roNotice").hidden = !d.readonly;
   $("#saveDoc").hidden = !editable;
   $("#delDoc").hidden = !canDelete;
@@ -112,7 +114,8 @@ async function saveCurrent() {
   const title = $("#docTitle").value.trim();
   if (!title) return alert("請輸入文件標題");
   const content = d.type === "note" ? $("#noteArea").value : JSON.stringify(sheetData);
-  const readonly = prof?.isAdmin ? $("#docReadonly").checked : false;
+  const readonly = prof?.isAdmin ? $("#docReadonly").checked : !!d.readonly;
+  const deletable = prof?.isAdmin ? $("#docDeletable").checked : !!d.deletable;
   $("#saveDoc").disabled = true; $("#saveDoc").textContent = "儲存中…";
   try {
     await updateDoc(doc(db, "documents", activeId), {
@@ -120,6 +123,7 @@ async function saveCurrent() {
       type: d.type,
       content,
       readonly,
+      deletable,
       ownerUid: d.ownerUid,
       ownerName: d.ownerName,
       updatedBy: user.uid,
@@ -142,7 +146,7 @@ async function createDoc(type) {
   const content = type === "note" ? "" : JSON.stringify(parseSheet(""));
   try {
     const ref = await addDoc(collection(db, "documents"), {
-      title: title.slice(0, 100), type, content, readonly: false,
+      title: title.slice(0, 100), type, content, readonly: false, deletable: false,
       ownerUid: user.uid, ownerName: prof.member.name,
       updatedBy: user.uid, updatedName: prof.member.name, updatedAt: serverTimestamp(),
     });
@@ -158,7 +162,7 @@ function listenDocs() {
     if (activeId && !docsMap.has(activeId)) openDoc(null);
     else if (activeId) {
       const cur = docsMap.get(activeId);
-      const changed = !prev || prev.content !== cur.content || prev.title !== cur.title || prev.readonly !== cur.readonly;
+      const changed = !prev || prev.content !== cur.content || prev.title !== cur.title || prev.readonly !== cur.readonly || !!prev.deletable !== !!cur.deletable;
       if (changed && !dirty) openDoc(activeId);
       else if (changed && dirty) { $("#remoteNotice").hidden = false; $("#reloadDoc").hidden = false; }
       else renderList();
@@ -180,6 +184,7 @@ $("#newSheet").onclick = () => createDoc("sheet");
 $("#saveDoc").onclick = saveCurrent;
 $("#reloadDoc").onclick = () => openDoc(activeId);
 $("#docReadonly").onchange = saveCurrent;
+$("#docDeletable").onchange = saveCurrent;
 
 $("#delDoc").onclick = async () => {
   const d = docsMap.get(activeId);

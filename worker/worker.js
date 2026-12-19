@@ -98,7 +98,7 @@ export default {
       const rawContent = url.searchParams.get("content") ?? bodyJson.content ?? "";
       const content = typeof rawContent === "string" ? rawContent : JSON.stringify(rawContent);
 
-      let ownerUid = auth.uid, ownerName = me.name, readonly = false;
+      let ownerUid = auth.uid, ownerName = me.name, readonly = false, deletable = false;
       const docId = id || `${auth.uid}-${Date.now()}`;
       if (id) {
         const cur = await fetch(`${FS}/documents/${encodeURIComponent(id)}`, { headers: H });
@@ -108,6 +108,7 @@ export default {
         ownerUid = cf.ownerUid.stringValue;
         ownerName = cf.ownerName.stringValue;
         readonly = !!cf.readonly?.booleanValue;
+        deletable = !!cf.deletable?.booleanValue;
         if (!title) title = cf.title.stringValue;
       }
       if (!title) return json({ ok: false, error: "missing title" }, 400);
@@ -121,6 +122,7 @@ export default {
             type: { stringValue: type },
             content: { stringValue: content.slice(0, 800000) },
             readonly: { booleanValue: readonly },
+            deletable: { booleanValue: deletable },
             ownerUid: { stringValue: ownerUid },
             ownerName: { stringValue: ownerName },
             updatedBy: { stringValue: auth.uid },
