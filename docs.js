@@ -4,7 +4,9 @@ import {
 } from "./common.js";
 
 let user = null, prof = null, unsub = null;
-let docsMap = new Map(), activeId = null, dirty = false, sheetData = [];
+let docsMap = new Map(), activeId = null, dirty = false, sheetTabs = [], activeTab = 0;
+
+const emptyRows = () => [["", "", "", ""], ["", "", "", ""], ["", "", "", ""], ["", "", "", ""], ["", "", "", ""]];
 
 const colName = (i) => {
   let s = "";
@@ -12,13 +14,21 @@ const colName = (i) => {
   return s;
 };
 
+const normRows = (arr) =>
+  Array.isArray(arr) && arr.length ? arr.map((r) => (Array.isArray(r) ? r.map(String) : [String(r)])) : emptyRows();
+
 const parseSheet = (raw) => {
   try {
-    const arr = JSON.parse(raw || "[]");
-    if (Array.isArray(arr) && arr.length) return arr.map((r) => (Array.isArray(r) ? r.map(String) : [String(r)]));
+    const p = JSON.parse(raw || "[]");
+    if (Array.isArray(p)) return [{ name: "工作表1", rows: normRows(p) }];
+    if (Array.isArray(p?.sheets) && p.sheets.length) {
+      return p.sheets.map((s, i) => ({ name: String(s.name || `工作表${i + 1}`), rows: normRows(s.rows) }));
+    }
   } catch {}
-  return [["", "", "", ""], ["", "", "", ""], ["", "", "", ""], ["", "", "", ""], ["", "", "", ""]];
+  return [{ name: "工作表1", rows: emptyRows() }];
 };
+
+const curRows = () => sheetTabs[activeTab]?.rows || (sheetTabs[0] = { name: "工作表1", rows: emptyRows() }).rows;
 
 const toCsv = (rows) =>
   rows.map((r) => r.map((c) => /[",\n\r]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c).join(",")).join("\r\n");
@@ -58,15 +68,23 @@ function renderList() {
 }
 
 function renderSheet(editable) {
-  const cols = Math.max(1, ...sheetData.map((r) => r.length));
-  sheetData = sheetData.map((r) => Array.from({ length: cols }, (_, i) => r[i] ?? ""));
+  let rows = curRows();
+  const cols = Math.max(1, ...rows.map((r) => r.length));
+  rows = sheetTabs[activeTab].rows = rows.map((r) => Array.from({ length: cols }, (_, i) => r[i] ?? ""));
   const head = `<tr><th></th>${Array.from({ length: cols }, (_, c) => `<th>${colName(c)}</th>`).join("")}</tr>`;
-  const body = sheetData.map((row, r) =>
+  const body = rows.map((row, r) =>
     `<tr><th>${r + 1}</th>${row.map((cell, c) =>
       `<td><input data-r="${r}" data-c="${c}" value="${esc(cell)}" ${editable ? "" : "readonly"}></td>`
     ).join("")}</tr>`
   ).join("");
   $("#sheetGrid").innerHTML = `<table><thead>${head}</thead><tbody>${body}</tbody></table>`;
+  $("#sheetTabs").innerHTML = sheetTabs.map((t, i) =>
+    `<button type="button" class="sheet-tab ${i === activeTab ? "on" : ""}" data-tab="${i}">${esc(t.name)}</button>`
+  ).join("") + (editable
+    ? `<button type="button" id="addTab" class="btn-sec">＋ 分頁</button>` +
+      `<button type="button" id="renTab" class="btn-sec">改名</button>` +
+      (sheetTabs.length > 1 ? `<button type="button" id="delTab" class="btn-sec">－ 分頁</button>` : "")
+    : "");
 }
 
 function openDoc(id) {
@@ -100,7 +118,8 @@ function openDoc(id) {
     $("#noteArea").readOnly = !editable;
   } else {
     $("#noteArea").hidden = true; $("#sheetWrap").hidden = false;
-    sheetData = parseSheet(d.content);
+    sheetTabs = parseSheet(d.content);
+    if (activeTab >= sheetTabs.length) activeTab = 0;
     for (const id of ["#addRow", "#delRow", "#addCol", "#delCol"]) $(id).hidden = !editable;
     $(".file-btn").hidden = !editable;
     renderSheet(editable);
@@ -113,7 +132,7 @@ async function saveCurrent() {
   if (!d || !prof?.member) return;
   const title = $("#docTitle").value.trim();
   if (!title) return alert("請輸入文件標題");
-  const content = d.type === "note" ? $("#noteArea").value : JSON.stringify(sheetData);
+  const content = d.type === "note" ? $("#noteArea").value : JSON.stringify({ sheets: sheetTabs });
   const readonly = prof?.isAdmin ? $("#docReadonly").checked : !!d.readonly;
   const deletable = prof?.isAdmin ? $("#docDeletable").checked : !!d.deletable;
   $("#saveDoc").disabled = true; $("#saveDoc").textContent = "儲存中…";
@@ -143,7 +162,7 @@ async function saveCurrent() {
 async function createDoc(type) {
   const title = (prompt(type === "note" ? "新記事本名稱" : "新表格名稱", type === "note" ? "未命名記事本" : "未命名表格") || "").trim();
   if (!title || !prof?.member) return;
-  const content = type === "note" ? "" : JSON.stringify(parseSheet(""));
+  const content = type === "note" ? "" : JSON.stringify({ sheets: parseSheet("") });
   try {
     const ref = await addDoc(collection(db, "documents"), {
       title: title.slice(0, 100), type, content, readonly: false, deletable: false,
@@ -205,7 +224,7 @@ $("#noteArea").oninput = () => { dirty = true; };
 
 $("#sheetGrid").oninput = (e) => {
   const { r, c } = e.target.dataset;
-  if (r !== undefined) { sheetData[+r][+c] = e.target.value; dirty = true; }
+  if (r !== undefined) { curRows()[+r][+c] = e.target.value; dirty = true; }
 };
 
 $("#sheetGrid").onkeydown = (e) => {
@@ -216,27 +235,46 @@ $("#sheetGrid").onkeydown = (e) => {
   }
 };
 
+$("#sheetTabs").onclick = (e) => {
+  const d = docsMap.get(activeId);
+  const editable = !d?.readonly || !!prof?.isAdmin;
+  if (e.target.dataset?.tab !== undefined) {
+    activeTab = +e.target.dataset.tab; renderSheet(editable);
+  } else if (e.target.id === "addTab" && editable) {
+    sheetTabs.push({ name: `工作表${sheetTabs.length + 1}`, rows: emptyRows() });
+    activeTab = sheetTabs.length - 1; dirty = true; renderSheet(editable);
+  } else if (e.target.id === "renTab" && editable) {
+    const n = (prompt("分頁名稱", sheetTabs[activeTab].name) || "").trim();
+    if (n) { sheetTabs[activeTab].name = n.slice(0, 30); dirty = true; renderSheet(editable); }
+  } else if (e.target.id === "delTab" && editable && sheetTabs.length > 1) {
+    if (confirm(`確定刪除分頁「${sheetTabs[activeTab].name}」？`)) {
+      sheetTabs.splice(activeTab, 1);
+      activeTab = Math.max(0, activeTab - 1); dirty = true; renderSheet(editable);
+    }
+  }
+};
+
 $("#addRow").onclick = () => {
-  sheetData.push(Array(sheetData[0]?.length || 4).fill(""));
+  curRows().push(Array(curRows()[0]?.length || 4).fill(""));
   dirty = true; renderSheet(true);
 };
 $("#delRow").onclick = () => {
-  if (sheetData.length > 1) { sheetData.pop(); dirty = true; renderSheet(true); }
+  if (curRows().length > 1) { curRows().pop(); dirty = true; renderSheet(true); }
 };
 $("#addCol").onclick = () => {
-  sheetData.forEach((r) => r.push(""));
+  curRows().forEach((r) => r.push(""));
   dirty = true; renderSheet(true);
 };
 $("#delCol").onclick = () => {
-  if ((sheetData[0]?.length || 0) > 1) { sheetData.forEach((r) => r.pop()); dirty = true; renderSheet(true); }
+  if ((curRows()[0]?.length || 0) > 1) { curRows().forEach((r) => r.pop()); dirty = true; renderSheet(true); }
 };
 
 $("#exportCsv").onclick = () => {
   const d = docsMap.get(activeId);
-  const blob = new Blob(["\uFEFF" + toCsv(sheetData)], { type: "text/csv;charset=utf-8" });
+  const blob = new Blob(["\uFEFF" + toCsv(curRows())], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = `${d?.title || "sheet"}.csv`;
+  a.download = `${d?.title || "sheet"}-${sheetTabs[activeTab]?.name || "tab"}.csv`;
   a.click();
 };
 
@@ -247,7 +285,7 @@ $("#importCsv").onchange = async (e) => {
   let text;
   try { text = new TextDecoder("utf-8", { fatal: true }).decode(buf); }
   catch { text = new TextDecoder("big5").decode(buf); }
-  sheetData = parseCsv(text);
+  sheetTabs[activeTab].rows = parseCsv(text);
   dirty = true; renderSheet(true);
   e.target.value = "";
 };
