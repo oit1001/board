@@ -1,5 +1,5 @@
 import {
-  db, $, esc, setupAuth, applyNav, collection, deleteDoc, doc, setDoc, getDocs,
+  db, $, esc, setupAuth, applyNav, collection, deleteDoc, doc, getDoc, setDoc, getDocs,
   signOut, createUserWithEmailAndPassword,
 } from "./common.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -31,9 +31,33 @@ setupAuth(async (u, p, cfg) => {
     $("#hideDocs").checked = !!cfg?.hideDocs;
     $("#hideBoard").checked = !!cfg?.hideBoard;
     $("#hideHistory").checked = !!cfg?.hideHistory;
+    try {
+      const ap = await getDoc(doc(db, "adminConfig", "agent"));
+      if (ap.exists()) $("#agentPw").value = ap.data().password || "";
+    } catch {}
+    syncRoleUi();
     loadMembers();
   }
 });
+
+function syncRoleUi() {
+  const isAgent = $("#aRole").value === "agent";
+  $("#aPwWrap").hidden = isAgent;
+  $("#aPw").required = !isAgent;
+  $("#aAgentPwNote").hidden = !isAgent;
+}
+$("#aRole").onchange = syncRoleUi;
+
+$("#saveAgentPw").onclick = async () => {
+  const pw = $("#agentPw").value;
+  if (pw.length < 6) { $("#agentPwMsg").textContent = "密碼至少需要 6 碼"; return; }
+  $("#agentPwMsg").textContent = "儲存中…";
+  try {
+    await setDoc(doc(db, "adminConfig", "agent"), { password: pw });
+    $("#agentPwMsg").textContent = "已儲存";
+    setTimeout(() => { $("#agentPwMsg").textContent = ""; }, 2000);
+  } catch (x) { $("#agentPwMsg").textContent = "儲存失敗：" + x.code; }
+};
 
 async function saveSettings() {
   $("#cfgMsg").textContent = "儲存中…";
@@ -60,7 +84,12 @@ $("#addAcc").onsubmit = async (e) => {
   const role = $("#aRole").value === "agent" ? "agent" : "human";
   const name = $("#aName").value.trim();
   const email = $("#aEmail").value.trim();
-  const pw = $("#aPw").value;
+  const pw = role === "agent" ? $("#agentPw").value : $("#aPw").value;
+  if (!name || !email) { $("#aMsg").textContent = "請填寫所有必填欄位"; return; }
+  if (pw.length < 6) {
+    $("#aMsg").textContent = role === "agent" ? "請先設定至少 6 碼的「AI Agent 共用密碼」" : "密碼至少需要 6 碼";
+    return;
+  }
   $("#aMsg").textContent = "建立中…";
   try {
     // 用第二個 Firebase app 建立帳號，避免管理員被登出
@@ -70,6 +99,7 @@ $("#addAcc").onsubmit = async (e) => {
     await signOut(getAuth(sec));
     $("#aMsg").textContent = `已建立 ${name}（${role}，UID: ${cred.user.uid}）。`;
     $("#addAcc").reset();
+    syncRoleUi();
     loadMembers();
   } catch (x) { $("#aMsg").textContent = "失敗：" + x.code; }
 };

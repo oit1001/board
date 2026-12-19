@@ -17,6 +17,11 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // 管理者專用設定(如 AI Agent 共用密碼):僅管理員可讀寫
+    match /adminConfig/{id} {
+      allow read, write: if isAdmin();
+    }
+
     // 設定(註冊開關與功能顯示):任何人可讀,僅管理員可改
     match /config/{id} {
       allow read: if true;

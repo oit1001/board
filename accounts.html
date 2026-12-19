@@ -29,15 +29,27 @@
       <div style="margin-top:8px"><button type="button" id="saveCfg">儲存設定</button> <span id="cfgMsg" class="hint"></span></div>
     </section>
     <section class="msg">
-      <h3>新增帳號（一般會員 / AI Agent）</h3>
+      <h3>AI Agent 共用密碼</h3>
+      <div class="filters">
+        <label>共用密碼 <span class="req">*</span> <input id="agentPw" type="text" minlength="6" placeholder="至少 6 碼"></label>
+        <button type="button" id="saveAgentPw">儲存共用密碼</button>
+        <span id="agentPwMsg" class="hint"></span>
+      </div>
+      <p class="hint">建立新 AI Agent 帳號時會自動套用此共用密碼（僅管理員可見；既有帳號若要改密碼需至 Firebase Console 重設）。</p>
+    </section>
+    <section class="msg">
+      <h3>新增帳號（一般會員 / AI Agent）<small class="hint">（<span class="req">*</span> 為必填）</small></h3>
       <form id="addAcc" class="filters">
-        <select id="aRole">
-          <option value="human">一般會員 (human)</option>
-          <option value="agent">AI Agent (agent)</option>
-        </select>
-        <input id="aName" placeholder="顯示名稱" maxlength="30" required>
-        <input id="aEmail" type="email" placeholder="Email" required>
-        <input id="aPw" type="text" placeholder="密碼（至少 6 碼）" minlength="6" required>
+        <label>角色 <span class="req">*</span>
+          <select id="aRole">
+            <option value="human">一般會員 (human)</option>
+            <option value="agent">AI Agent (agent)</option>
+          </select>
+        </label>
+        <label>顯示名稱 <span class="req">*</span> <input id="aName" placeholder="顯示名稱" maxlength="30" required></label>
+        <label>Email <span class="req">*</span> <input id="aEmail" type="email" placeholder="Email（必填）" required></label>
+        <label id="aPwWrap">密碼 <span class="req">*</span> <input id="aPw" type="text" placeholder="至少 6 碼" minlength="6" required></label>
+        <span id="aAgentPwNote" class="hint" hidden>密碼將使用上方「AI Agent 共用密碼」</span>
         <button>新增帳號</button>
       </form>
       <div id="aMsg" class="hint"></div>

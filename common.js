@@ -90,10 +90,10 @@ export function setupAuth(onReady) {
     if (!user) {
       applyNav(cfg, false);
       const allow = cfg.allowSignup === true;
-      box.innerHTML = `<form id="lf"><input id="em" type="email" placeholder="Email" required>
-        <input id="pw" type="password" placeholder="密碼" required>
+      box.innerHTML = `<form id="lf"><input id="em" type="email" placeholder="* Email (必填)" required>
+        <input id="pw" type="password" placeholder="* 密碼 (必填)" required>
         <button>登入</button>
-        ${allow ? `<button type="button" id="reg">註冊</button><input id="nm" placeholder="註冊用暱稱">` : `<small>(目前未開放註冊)</small>`}
+        ${allow ? `<button type="button" id="reg">註冊</button><input id="nm" placeholder="* 註冊用暱稱 (必填)">` : `<small>(目前未開放註冊)</small>`}
         </form><div id="err" class="err"></div>`;
       $("#lf").onsubmit = async (e) => {
         e.preventDefault();
