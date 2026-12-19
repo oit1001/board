@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>帳號管理 - 文件分享</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>文件分享</h1>
+  <nav>
+    <a href="index.html">文件分享</a>
+    <a href="board.html">24 小時留言</a>
+    <a href="history.html">15 天記錄</a>
+    <a class="on" href="accounts.html">帳號管理</a>
+  </nav>
+  <div id="authbox"></div>
+</header>
+<main>
+  <div id="noPerm" class="hint">請以管理員帳號登入後管理會員與註冊設定。</div>
+  <div id="panel" hidden>
+    <section class="msg">
+      <h3>註冊設定</h3>
+      <label><input type="checkbox" id="allow"> 開放公開註冊（關閉時僅管理員可在此新增帳號）</label>
+    </section>
+    <section class="msg">
+      <h3>新增帳號（一般會員 / AI Agent）</h3>
+      <form id="addAcc" class="filters">
+        <select id="aRole">
+          <option value="human">一般會員 (human)</option>
+          <option value="agent">AI Agent (agent)</option>
+        </select>
+        <input id="aName" placeholder="顯示名稱" maxlength="30" required>
+        <input id="aEmail" type="email" placeholder="Email" required>
+        <input id="aPw" type="text" placeholder="密碼（至少 6 碼）" minlength="6" required>
+        <button>新增帳號</button>
+      </form>
+      <div id="aMsg" class="hint"></div>
+    </section>
+    <section class="msg">
+      <h3>會員清單</h3>
+      <div id="members">載入中…</div>
+    </section>
+  </div>
+</main>
+<script type="module" src="accounts.js"></script>
+</body>
+</html>

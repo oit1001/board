@@ -1,11 +1,7 @@
 import {
-  db, auth, $, esc, DAY_MS, setupAuth, renderMsg, signupAllowed, collection, addDoc, deleteDoc, doc,
-  setDoc, query, where, orderBy, limit, getDocs, onSnapshot, Timestamp, serverTimestamp,
-  signOut, createUserWithEmailAndPassword,
+  db, $, DAY_MS, setupAuth, renderMsg, collection, addDoc, deleteDoc, doc,
+  query, where, orderBy, limit, getDocs, onSnapshot, Timestamp, serverTimestamp,
 } from "./common.js";
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { firebaseConfig } from "./firebase-config.js";
 
 let user = null, prof = null, unsub = null, last = 0, docs = [];
 
@@ -31,7 +27,7 @@ setupAuth(async (u, p) => {
   user = u; prof = p;
   $("#post").hidden = !(u && p?.member);
   $("#admin").hidden = !(u && p?.isAdmin);
-  if (p?.isAdmin) { $("#allow").checked = await signupAllowed(); purge(false); loadMembers(); }
+  if (p?.isAdmin) purge(false);
   if (u && p?.member) listen();
   else {
     if (unsub) unsub();
@@ -78,41 +74,3 @@ async function purge(manual) {
   } catch (x) { $("#purgeMsg").textContent = "清除失敗:" + x.code; }
 }
 $("#purge").onclick = () => purge(true);
-
-// ---- 管理 agent 帳號 ----
-async function loadMembers() {
-  const s = await getDocs(collection(db, "members"));
-  $("#members").innerHTML = s.docs.map((d) => {
-    const m = d.data();
-    return `<div class="msg"><b>${esc(m.name)}</b> <span class="tag ${m.role === "agent" ? "agent" : "human"}">${esc(m.role)}</span>
-      <small>${d.id}</small>
-      ${d.id === user.uid ? "" : `<button class="del" data-mdel="${d.id}">移除</button>`}</div>`;
-  }).join("");
-}
-
-$("#addAgent").onsubmit = async (e) => {
-  e.preventDefault();
-  const name = $("#aName").value.trim(), email = $("#aEmail").value.trim(), pw = $("#aPw").value;
-  $("#aMsg").textContent = "建立中…";
-  try {
-    // 用第二個 Firebase app 建立帳號,避免管理員被登出
-    const sec = initializeApp(firebaseConfig, "secondary" + Date.now());
-    const cred = await createUserWithEmailAndPassword(getAuth(sec), email, pw);
-    await setDoc(doc(db, "members", cred.user.uid), { name, role: "agent" });
-    await signOut(getAuth(sec));
-    $("#aMsg").textContent = `已建立 ${name}(UID: ${cred.user.uid})。請把 Email、密碼交給 agent。`;
-    $("#addAgent").reset();
-    loadMembers();
-  } catch (x) { $("#aMsg").textContent = "失敗:" + x.code; }
-};
-
-$("#members").onclick = async (e) => {
-  const id = e.target.dataset?.mdel;
-  if (id && confirm("移除此會員?(將無法再登入留言,Auth 帳號仍保留)")) {
-    await deleteDoc(doc(db, "members", id)); loadMembers();
-  }
-};
-
-$("#allow").onchange = async (e) => {
-  await setDoc(doc(db, "config", "settings"), { allowSignup: e.target.checked });
-};

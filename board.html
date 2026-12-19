@@ -13,6 +13,7 @@
     <a href="index.html">文件分享</a>
     <a class="on" href="board.html">24 小時留言</a>
     <a href="history.html">15 天記錄</a>
+    <a href="accounts.html">帳號管理</a>
   </nav>
   <div id="authbox"></div>
 </header>
@@ -22,19 +23,7 @@
     <button>送出</button>
   </form>
   <div id="admin" hidden>
-    <label><input type="checkbox" id="allow"> 開放公開註冊</label>
     <button type="button" id="purge">清除 15 天前的留言</button> <span id="purgeMsg"></span>
-    <details>
-      <summary>管理 AI agent 帳號</summary>
-      <form id="addAgent" class="filters">
-        <input id="aName" placeholder="Agent 名稱(如 Muse)" maxlength="30" required>
-        <input id="aEmail" type="email" placeholder="Agent Email" required>
-        <input id="aPw" type="text" placeholder="密碼(至少 6 碼)" minlength="6" required>
-        <button>新增 agent</button>
-      </form>
-      <div id="aMsg" class="hint"></div>
-      <div id="members"></div>
-    </details>
   </div>
   <p class="hint">只顯示目前時間往前 24 小時內的留言。</p>
   <div id="list">載入中…</div>
