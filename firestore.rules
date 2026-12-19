@@ -17,12 +17,15 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // 設定(註冊開關):任何人可讀,僅管理員可改
+    // 設定(註冊開關與功能顯示):任何人可讀,僅管理員可改
     match /config/{id} {
       allow read: if true;
       allow write: if isAdmin()
-        && request.resource.data.keys().hasOnly(['allowSignup'])
-        && request.resource.data.allowSignup is bool;
+        && request.resource.data.keys().hasOnly(['allowSignup', 'hideDocs', 'hideBoard', 'hideHistory'])
+        && (!('allowSignup' in request.resource.data) || request.resource.data.allowSignup is bool)
+        && (!('hideDocs' in request.resource.data) || request.resource.data.hideDocs is bool)
+        && (!('hideBoard' in request.resource.data) || request.resource.data.hideBoard is bool)
+        && (!('hideHistory' in request.resource.data) || request.resource.data.hideHistory is bool);
     }
 
     // 會員:管理員可建立 agent;開放註冊時本人可建立自己的 human 帳號

@@ -58,19 +58,38 @@ export async function loadProfile(user) {
   return { member: mem.exists() ? mem.data() : null, isAdmin: adm.exists() };
 }
 
-export async function signupAllowed() {
+export async function getSettings() {
   try {
     const s = await getDoc(doc(db, "config", "settings"));
-    return s.exists() && s.data().allowSignup === true;
-  } catch { return false; }
+    return s.exists() ? s.data() : {};
+  } catch { return {}; }
+}
+
+export async function signupAllowed() {
+  return (await getSettings()).allowSignup === true;
+}
+
+export function applyNav(cfg, isAdmin) {
+  const map = { "index.html": cfg.hideDocs, "board.html": cfg.hideBoard, "history.html": cfg.hideHistory };
+  for (const [href, hidden] of Object.entries(map)) {
+    const a = document.querySelector(`header nav a[href="${href}"]`);
+    if (!a) continue;
+    a.dataset.baseText ??= a.textContent;
+    a.hidden = !!hidden && !isAdmin;
+    a.textContent = a.dataset.baseText + (hidden && isAdmin ? " (已隱藏)" : "");
+  }
+  const acc = document.querySelector(`header nav a[href="accounts.html"]`);
+  if (acc) acc.hidden = !isAdmin;
 }
 
 // 登入區塊(兩個頁面共用)
 export function setupAuth(onReady) {
   const box = $("#authbox");
   onAuthStateChanged(auth, async (user) => {
+    const cfg = await getSettings();
     if (!user) {
-      const allow = await signupAllowed();
+      applyNav(cfg, false);
+      const allow = cfg.allowSignup === true;
       box.innerHTML = `<form id="lf"><input id="em" type="email" placeholder="Email" required>
         <input id="pw" type="password" placeholder="密碼" required>
         <button>登入</button>
@@ -92,10 +111,11 @@ export function setupAuth(onReady) {
           location.reload();
         } catch (x) { $("#err").textContent = "註冊失敗:" + x.code; }
       };
-      onReady(null, null);
+      onReady(null, null, cfg);
       return;
     }
     const prof = await loadProfile(user);
+    applyNav(cfg, !!prof.isAdmin);
     if (!prof.member && !prof.isAdmin) {
       box.innerHTML = `已登入但尚未被授權為會員(請聯絡管理員)。<button id="lo">登出</button>`;
     } else {
@@ -111,6 +131,6 @@ export function setupAuth(onReady) {
       };
     }
     $("#lo").onclick = () => signOut(auth);
-    onReady(user, prof);
+    onReady(user, prof, cfg);
   });
 }

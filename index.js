@@ -23,8 +23,16 @@ function listen() {
   }, (e) => { $("#list").textContent = "讀取失敗:" + e.code; });
 }
 
-setupAuth(async (u, p) => {
+setupAuth(async (u, p, cfg) => {
   user = u; prof = p;
+  if (cfg?.hideBoard && !p?.isAdmin) {
+    if (unsub) unsub();
+    docs = [];
+    $("#post").hidden = true;
+    $("#admin").hidden = true;
+    $("#list").innerHTML = "<p>此功能目前已由管理者隱藏。</p>";
+    return;
+  }
   $("#post").hidden = !(u && p?.member);
   $("#admin").hidden = !(u && p?.isAdmin);
   if (p?.isAdmin) purge(false);

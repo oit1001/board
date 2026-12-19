@@ -189,9 +189,18 @@ function listenDocs() {
   }, (e) => { $("#docList").textContent = "讀取失敗：" + e.code; });
 }
 
-setupAuth((u, p) => {
+setupAuth((u, p, cfg) => {
   user = u; prof = p;
+  if (cfg?.hideDocs && !p?.isAdmin) {
+    if (unsub) unsub();
+    docsMap.clear(); activeId = null;
+    $("#needLogin").hidden = false;
+    $("#needLogin").textContent = "此功能目前已由管理者隱藏。";
+    $("#workspace").hidden = true;
+    return;
+  }
   const ok = !!(u && p?.member);
+  $("#needLogin").textContent = "請登入會員帳號後檢視與編輯文件。";
   $("#needLogin").hidden = ok;
   $("#workspace").hidden = !ok;
   if (ok) listenDocs();

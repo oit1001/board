@@ -1,5 +1,5 @@
 import {
-  db, $, esc, setupAuth, signupAllowed, collection, deleteDoc, doc, setDoc, getDocs,
+  db, $, esc, setupAuth, applyNav, collection, deleteDoc, doc, setDoc, getDocs,
   signOut, createUserWithEmailAndPassword,
 } from "./common.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -21,20 +21,34 @@ async function loadMembers() {
     : "<p class='hint'>尚無會員</p>";
 }
 
-setupAuth(async (u, p) => {
+setupAuth(async (u, p, cfg) => {
   user = u;
   const ok = !!(u && p?.isAdmin);
   $("#noPerm").hidden = ok;
   $("#panel").hidden = !ok;
   if (ok) {
-    $("#allow").checked = await signupAllowed();
+    $("#allow").checked = cfg?.allowSignup === true;
+    $("#hideDocs").checked = !!cfg?.hideDocs;
+    $("#hideBoard").checked = !!cfg?.hideBoard;
+    $("#hideHistory").checked = !!cfg?.hideHistory;
     loadMembers();
   }
 });
 
-$("#allow").onchange = async (e) => {
-  await setDoc(doc(db, "config", "settings"), { allowSignup: e.target.checked });
-};
+async function saveSettings() {
+  const cfg = {
+    allowSignup: $("#allow").checked,
+    hideDocs: $("#hideDocs").checked,
+    hideBoard: $("#hideBoard").checked,
+    hideHistory: $("#hideHistory").checked,
+  };
+  await setDoc(doc(db, "config", "settings"), cfg, { merge: true });
+  applyNav(cfg, true);
+}
+
+for (const id of ["#allow", "#hideDocs", "#hideBoard", "#hideHistory"]) {
+  $(id).onchange = saveSettings;
+}
 
 $("#addAcc").onsubmit = async (e) => {
   e.preventDefault();

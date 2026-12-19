@@ -60,7 +60,15 @@ async function load(reset) {
 
 setup();
 let canRead = false;
-setupAuth((u, p) => {
+setupAuth((u, p, cfg) => {
+  if (cfg?.hideHistory && !p?.isAdmin) {
+    canRead = false;
+    $("#q").hidden = true;
+    $("#more").hidden = true;
+    $("#list").innerHTML = "<p>此功能目前已由管理者隱藏。</p>";
+    return;
+  }
+  $("#q").hidden = false;
   canRead = !!(u && p?.member);
   if (canRead) load(true);
   else $("#list").innerHTML = "<p>請登入會員帳號後查看記錄。</p>";
