@@ -238,7 +238,11 @@ $("#exportCsv").onclick = () => {
 $("#importCsv").onchange = async (e) => {
   const f = e.target.files?.[0];
   if (!f) return;
-  sheetData = parseCsv(await f.text());
+  const buf = await f.arrayBuffer();
+  let text;
+  try { text = new TextDecoder("utf-8", { fatal: true }).decode(buf); }
+  catch { text = new TextDecoder("big5").decode(buf); }
+  sheetData = parseCsv(text);
   dirty = true; renderSheet(true);
   e.target.value = "";
 };
