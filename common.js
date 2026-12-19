@@ -4,6 +4,7 @@ export const KEEP_DAYS = 15;
 export const $ = (s) => document.querySelector(s);
 
 const TOKEN_KEY = "board_jwt";
+const VIEW_MEMBER_KEY = "board_view_member";
 export const getToken = () => localStorage.getItem(TOKEN_KEY) || "";
 export const setToken = (t) => (t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY));
 
@@ -75,7 +76,10 @@ export async function setupAuth(onReady) {
     try { cfg = await api("/api/settings"); } catch {}
   }
 
-  applyNav(cfg, !!user?.isAdmin);
+  const viewAsMember = !!user?.isAdmin && sessionStorage.getItem(VIEW_MEMBER_KEY) === "1";
+  const effectiveUser = user ? { ...user, isAdmin: user.isAdmin && !viewAsMember } : null;
+
+  applyNav(cfg, !!effectiveUser?.isAdmin);
 
   if (!user) {
     if (cfg.needsSetup) {
@@ -125,8 +129,16 @@ export async function setupAuth(onReady) {
     return;
   }
 
-  box.innerHTML = `${esc(user.name)} ${user.isAdmin ? "(管理員)" : ""}
+  box.innerHTML = `${esc(user.name)} ${user.isAdmin ? (viewAsMember ? "(管理員｜測試一般會員)" : "(管理員)") : ""}
+    ${user.isAdmin ? `<button id="swRole">${viewAsMember ? "切回管理員" : "切換成一般會員"}</button>` : ""}
     <button id="rn">改暱稱</button> <button id="cpw">改密碼</button> <button id="lo">登出</button>`;
+  if (user.isAdmin) {
+    $("#swRole").onclick = () => {
+      if (viewAsMember) sessionStorage.removeItem(VIEW_MEMBER_KEY);
+      else sessionStorage.setItem(VIEW_MEMBER_KEY, "1");
+      location.reload();
+    };
+  }
   $("#rn").onclick = async () => {
     const n = (prompt("新暱稱(最多 30 字)", user.name) || "").trim();
     if (!n || n === user.name) return;
@@ -139,6 +151,6 @@ export async function setupAuth(onReady) {
     try { await api("/api/me/password", { method: "PUT", body: { password: p } }); alert("密碼已更新"); }
     catch (x) { alert("修改失敗：" + x.message); }
   };
-  $("#lo").onclick = () => { setToken(""); location.reload(); };
-  onReady(user, cfg);
+  $("#lo").onclick = () => { sessionStorage.removeItem(VIEW_MEMBER_KEY); setToken(""); location.reload(); };
+  onReady(effectiveUser, cfg);
 }
