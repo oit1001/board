@@ -1,6 +1,6 @@
 import { $, esc, fmt, ago, api, setupAuth } from "./common.js";
 
-let user = null, timer = null, curNotice = "", docFilter = "all";
+let user = null, timer = null, curNotice = "", docFilter = "all", pendingType = "note";
 let docsMap = new Map(), activeId = null, dirty = false, sheetTabs = [], activeTab = 0;
 
 const emptyRows = () => [["", "", "", ""], ["", "", "", ""], ["", "", "", ""], ["", "", "", ""], ["", "", "", ""]];
@@ -163,12 +163,22 @@ async function saveCurrent() {
   } finally { $("#saveDoc").disabled = false; }
 }
 
-async function createDoc(type) {
-  const title = (prompt(type === "note" ? "新記事本名稱" : "新表格名稱", type === "note" ? "未命名記事本" : "未命名表格") || "").trim();
+function openNewDoc(type) {
+  if (!user) return;
+  pendingType = type;
+  $("#newDocTitle").value = type === "note" ? "未命名記事本" : "未命名表格";
+  $("#newDocBox").hidden = false;
+  $("#newDocTitle").focus();
+  $("#newDocTitle").select();
+}
+
+async function confirmNewDoc() {
+  const title = $("#newDocTitle").value.trim();
   if (!title || !user) return;
-  const content = type === "note" ? "" : JSON.stringify({ sheets: parseSheet("") });
+  const content = pendingType === "note" ? "" : JSON.stringify({ sheets: parseSheet("") });
   try {
-    const res = await api("/api/docs", { method: "POST", body: { title: title.slice(0, 100), type, content } });
+    const res = await api("/api/docs", { method: "POST", body: { title: title.slice(0, 100), type: pendingType, content } });
+    $("#newDocBox").hidden = true;
     activeId = res.id;
     await fetchDocs();
   } catch (x) { alert("建立失敗：" + x.message); }
@@ -233,8 +243,11 @@ $(".doc-filter").onclick = (e) => {
   renderList();
 };
 
-$("#newNote").onclick = () => createDoc("note");
-$("#newSheet").onclick = () => createDoc("sheet");
+$("#newNote").onclick = () => openNewDoc("note");
+$("#newSheet").onclick = () => openNewDoc("sheet");
+$("#newDocOk").onclick = confirmNewDoc;
+$("#newDocCancel").onclick = () => { $("#newDocBox").hidden = true; };
+$("#newDocTitle").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); confirmNewDoc(); } };
 $("#saveDoc").onclick = saveCurrent;
 $("#reloadDoc").onclick = () => openDoc(activeId);
 $("#docReadonly").onchange = saveCurrent;
@@ -279,8 +292,15 @@ $("#sheetTabs").onclick = (e) => {
     sheetTabs.push({ name: `工作表${sheetTabs.length + 1}`, rows: emptyRows() });
     activeTab = sheetTabs.length - 1; dirty = true; renderSheet(editable);
   } else if (e.target.id === "renTab" && editable) {
-    const n = (prompt("分頁名稱", sheetTabs[activeTab].name) || "").trim();
-    if (n) { sheetTabs[activeTab].name = n.slice(0, 30); dirty = true; renderSheet(editable); }
+    if ($("#renTabBox")) return;
+    $("#sheetTabs").insertAdjacentHTML("beforeend",
+      `<span id="renTabBox"><input id="renTabIn" value="${esc(sheetTabs[activeTab].name)}" maxlength="30" style="width:120px"> <button type="button" id="renTabOk">確定</button></span>`);
+    $("#renTabIn").focus();
+    $("#renTabOk").onclick = () => {
+      const n = $("#renTabIn").value.trim();
+      if (n) { sheetTabs[activeTab].name = n.slice(0, 30); dirty = true; }
+      renderSheet(editable);
+    };
   } else if (e.target.id === "delTab" && editable && sheetTabs.length > 1) {
     if (confirm(`確定刪除分頁「${sheetTabs[activeTab].name}」？`)) {
       sheetTabs.splice(activeTab, 1);

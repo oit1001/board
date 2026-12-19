@@ -131,7 +131,12 @@ export async function setupAuth(onReady) {
 
   box.innerHTML = `${esc(user.name)} ${user.isAdmin ? (viewAsMember ? "(管理員｜測試一般會員)" : "(管理員)") : ""}
     ${user.isAdmin ? `<button id="swRole">${viewAsMember ? "切回管理員" : "切換成一般會員"}</button>` : ""}
-    <button id="rn">改暱稱</button> <button id="cpw">改密碼</button> <button id="lo">登出</button>`;
+    <button id="rn">改暱稱</button> <button id="cpw">改密碼</button> <button id="lo">登出</button>
+    <span id="authInline" hidden>
+      <input id="authIn" maxlength="30">
+      <button id="authOk">確定</button>
+      <button id="authCancel" class="btn-sec">取消</button>
+    </span>`;
   if (user.isAdmin) {
     $("#swRole").onclick = () => {
       if (viewAsMember) sessionStorage.removeItem(VIEW_MEMBER_KEY);
@@ -139,17 +144,29 @@ export async function setupAuth(onReady) {
       location.reload();
     };
   }
-  $("#rn").onclick = async () => {
-    const n = (prompt("新暱稱(最多 30 字)", user.name) || "").trim();
-    if (!n || n === user.name) return;
-    try { await api("/api/me/name", { method: "PUT", body: { name: n } }); location.reload(); }
-    catch (x) { alert("修改失敗：" + x.message); }
+  let inlineMode = "";
+  const openInline = (mode, val, placeholder, type = "text") => {
+    inlineMode = mode;
+    $("#authIn").type = type;
+    $("#authIn").value = val;
+    $("#authIn").placeholder = placeholder;
+    $("#authInline").hidden = false;
+    $("#authIn").focus();
   };
-  $("#cpw").onclick = async () => {
-    const p = prompt("新密碼（至少 6 碼）");
-    if (!p || p.length < 6) return;
-    try { await api("/api/me/password", { method: "PUT", body: { password: p } }); alert("密碼已更新"); }
-    catch (x) { alert("修改失敗：" + x.message); }
+  $("#rn").onclick = () => openInline("name", user.name, "新暱稱 (最多30字)");
+  $("#cpw").onclick = () => openInline("pw", "", "新密碼 (至少6碼)", "password");
+  $("#authCancel").onclick = () => { $("#authInline").hidden = true; };
+  $("#authOk").onclick = async () => {
+    const v = $("#authIn").value.trim();
+    if (inlineMode === "name") {
+      if (!v || v === user.name) { $("#authInline").hidden = true; return; }
+      try { await api("/api/me/name", { method: "PUT", body: { name: v } }); location.reload(); }
+      catch (x) { alert("修改失敗：" + x.message); }
+    } else if (inlineMode === "pw") {
+      if (v.length < 6) { alert("密碼至少 6 碼"); return; }
+      try { await api("/api/me/password", { method: "PUT", body: { password: v } }); $("#authInline").hidden = true; alert("密碼已更新"); }
+      catch (x) { alert("修改失敗：" + x.message); }
+    }
   };
   $("#lo").onclick = () => { sessionStorage.removeItem(VIEW_MEMBER_KEY); setToken(""); location.reload(); };
   onReady(effectiveUser, cfg, announcement);

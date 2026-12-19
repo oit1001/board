@@ -107,10 +107,19 @@ $("#members").onclick = async (e) => {
     try { await api(`/api/users/${encodeURIComponent(ds.del)}`, { method: "DELETE" }); loadMembers(); }
     catch (x) { alert("刪除失敗：" + x.message); }
   } else if (ds.pw) {
-    const p = prompt(`設定「${ds.name}」的新密碼（至少 6 碼）`);
-    if (!p || p.length < 6) return;
-    try { await api(`/api/users/${encodeURIComponent(ds.pw)}`, { method: "PUT", body: { password: p } }); alert("密碼已更新"); }
-    catch (x) { alert("修改失敗：" + x.message); }
+    const box = e.target.closest(".msg");
+    if (box.querySelector(".pw-inline")) return;
+    box.insertAdjacentHTML("beforeend",
+      `<div class="filters pw-inline" style="margin-top:8px"><input type="password" placeholder="新密碼（至少 6 碼）" minlength="6"><button type="button" class="pw-ok">確定</button><button type="button" class="btn-sec pw-no">取消</button></div>`);
+    const row = box.querySelector(".pw-inline");
+    row.querySelector("input").focus();
+    row.querySelector(".pw-no").onclick = () => row.remove();
+    row.querySelector(".pw-ok").onclick = async () => {
+      const p = row.querySelector("input").value;
+      if (p.length < 6) { alert("密碼至少 6 碼"); return; }
+      try { await api(`/api/users/${encodeURIComponent(ds.pw)}`, { method: "PUT", body: { password: p } }); row.remove(); alert("密碼已更新"); }
+      catch (x) { alert("修改失敗：" + x.message); }
+    };
   } else if (ds.adm) {
     try { await api(`/api/users/${encodeURIComponent(ds.adm)}`, { method: "PUT", body: { isAdmin: ds.val === "1" } }); loadMembers(); }
     catch (x) { alert("設定失敗：" + x.message); }
