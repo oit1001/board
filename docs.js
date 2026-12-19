@@ -1,6 +1,6 @@
 import { $, esc, fmt, ago, api, setupAuth } from "./common.js";
 
-let user = null, timer = null, curNotice = "";
+let user = null, timer = null, curNotice = "", docFilter = "all";
 let docsMap = new Map(), activeId = null, dirty = false, sheetTabs = [], activeTab = 0;
 
 const emptyRows = () => [["", "", "", ""], ["", "", "", ""], ["", "", "", ""], ["", "", "", ""], ["", "", "", ""]];
@@ -51,7 +51,7 @@ function parseCsv(text) {
 }
 
 function renderList() {
-  const items = [...docsMap.values()];
+  const items = [...docsMap.values()].filter((d) => docFilter === "all" || d.type === docFilter);
   $("#docList").innerHTML = items.length
     ? items.map((d) => {
         const icon = d.type === "sheet" ? "📊" : "📝";
@@ -95,7 +95,7 @@ function openDoc(id) {
   const canDelete = !!d.deletable && (!!user?.isAdmin || (!d.readonly && d.ownerUid === user?.id));
 
   $("#docBadge").textContent = d.type === "sheet" ? "📊 表格" : "📝 記事本";
-  $("#docBadge").className = `tag ${d.type === "sheet" ? "agent" : "human"}`;
+  $("#docBadge").className = `tag ${d.type === "sheet" ? "sheet" : "note"}`;
   $("#docTitle").value = d.title;
   $("#docTitle").readOnly = !editable;
   $("#docMeta").textContent = `建立：${d.ownerName || "-"} ｜ 最後修改：${d.updatedName || "-"}（${fmt(d.updatedAt)}）`;
@@ -223,6 +223,14 @@ $("#saveNotice").onclick = async () => {
     renderNotice();
   } catch (x) { alert("儲存失敗：" + x.message); }
   finally { $("#saveNotice").disabled = false; }
+};
+
+$(".doc-filter").onclick = (e) => {
+  const f = e.target.dataset?.f;
+  if (!f) return;
+  docFilter = f;
+  document.querySelectorAll(".doc-filter button").forEach((b) => b.classList.toggle("on", b.dataset.f === f));
+  renderList();
 };
 
 $("#newNote").onclick = () => createDoc("note");

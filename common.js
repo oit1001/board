@@ -51,13 +51,13 @@ export function renderMsg(m, canDelete) {
 export function applyNav(cfg, isAdmin) {
   const map = { "index.html": cfg.hideDocs, "board.html": cfg.hideBoard, "history.html": cfg.hideHistory };
   for (const [href, hidden] of Object.entries(map)) {
-    const a = document.querySelector(`header nav a[href="${href}"]`);
+    const a = document.querySelector(`nav.subnav a[href="${href}"]`);
     if (!a) continue;
     a.dataset.baseText ??= a.textContent;
     a.hidden = !!hidden && !isAdmin;
     a.textContent = a.dataset.baseText + (hidden && isAdmin ? " (已隱藏)" : "");
   }
-  const acc = document.querySelector(`header nav a[href="accounts.html"]`);
+  const acc = document.querySelector(`nav.subnav a[href="accounts.html"]`);
   if (acc) acc.hidden = !isAdmin;
 }
 
