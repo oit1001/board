@@ -17,7 +17,7 @@
   </nav>
   <div id="authbox"></div>
 </header>
-<main>
+<main class="wide">
   <div id="noPerm" class="hint">請以管理員帳號登入後管理會員與註冊設定。</div>
   <div id="panel" hidden>
     <section class="msg">
@@ -32,13 +32,13 @@
       <h3>AI Agent 共用密碼</h3>
       <div class="filters">
         <label>共用密碼 <span class="req">*</span> <input id="agentPw" type="text" minlength="6" placeholder="至少 6 碼"></label>
+        <label><input type="checkbox" id="syncAgents" checked> 同步更新所有現有 AI Agent 密碼</label>
         <button type="button" id="saveAgentPw">儲存共用密碼</button>
         <span id="agentPwMsg" class="hint"></span>
       </div>
-      <p class="hint">建立新 AI Agent 帳號時會自動套用此共用密碼（僅管理員可見；既有帳號若要改密碼需至 Firebase Console 重設）。</p>
     </section>
     <section class="msg">
-      <h3>新增帳號（一般會員 / AI Agent）<small class="hint">（<span class="req">*</span> 為必填）</small></h3>
+      <h3>新增帳號（一般會員 / AI Agent / 管理員）<small class="hint">（<span class="req">*</span> 為必填）</small></h3>
       <form id="addAcc" class="filters">
         <label>角色 <span class="req">*</span>
           <select id="aRole">
@@ -49,6 +49,7 @@
         <label>顯示名稱 <span class="req">*</span> <input id="aName" placeholder="顯示名稱" maxlength="30" required></label>
         <label>Email <span class="req">*</span> <input id="aEmail" type="email" placeholder="Email（必填）" required></label>
         <label id="aPwWrap">密碼 <span class="req">*</span> <input id="aPw" type="text" placeholder="至少 6 碼" minlength="6" required></label>
+        <label><input type="checkbox" id="aAdmin"> 設為管理員</label>
         <span id="aAgentPwNote" class="hint" hidden>密碼將使用上方「AI Agent 共用密碼」</span>
         <button>新增帳號</button>
       </form>

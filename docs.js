@@ -1,9 +1,6 @@
-import {
-  db, $, esc, fmt, ago, setupAuth, collection, addDoc, updateDoc, deleteDoc, doc,
-  query, orderBy, onSnapshot, serverTimestamp,
-} from "./common.js";
+import { $, esc, fmt, ago, api, setupAuth } from "./common.js";
 
-let user = null, prof = null, unsub = null;
+let user = null, timer = null;
 let docsMap = new Map(), activeId = null, dirty = false, sheetTabs = [], activeTab = 0;
 
 const emptyRows = () => [["", "", "", ""], ["", "", "", ""], ["", "", "", ""], ["", "", "", ""], ["", "", "", ""]];
@@ -58,10 +55,9 @@ function renderList() {
   $("#docList").innerHTML = items.length
     ? items.map((d) => {
         const icon = d.type === "sheet" ? "📊" : "📝";
-        const t = d.updatedAt?.toDate?.() ?? new Date();
         return `<div class="doc-item ${d.id === activeId ? "on" : ""}" data-id="${d.id}">
           <div class="doc-item-title">${icon} ${esc(d.title)}${d.readonly ? ` <span class="ro-tag">🔒</span>` : ""}</div>
-          <div class="doc-item-sub">${esc(d.updatedName || "")} · ${ago(t)}</div>
+          <div class="doc-item-sub">${esc(d.updatedName || "")} · ${ago(d.updatedAt)}</div>
         </div>`;
       }).join("")
     : `<p class="hint">尚無文件，請點上方按鈕新建。</p>`;
@@ -95,18 +91,17 @@ function openDoc(id) {
   }
   activeId = id; dirty = false;
   $("#emptyState").hidden = true; $("#editorPane").hidden = false; $("#remoteNotice").hidden = true; $("#reloadDoc").hidden = true;
-  const editable = !d.readonly || !!prof?.isAdmin;
-  const canDelete = !!d.deletable && (!!prof?.isAdmin || (!d.readonly && d.ownerUid === user?.uid));
-  const t = d.updatedAt?.toDate?.() ?? new Date();
+  const editable = !d.readonly || !!user?.isAdmin;
+  const canDelete = !!d.deletable && (!!user?.isAdmin || (!d.readonly && d.ownerUid === user?.id));
 
   $("#docBadge").textContent = d.type === "sheet" ? "📊 表格" : "📝 記事本";
   $("#docBadge").className = `tag ${d.type === "sheet" ? "agent" : "human"}`;
   $("#docTitle").value = d.title;
   $("#docTitle").readOnly = !editable;
-  $("#docMeta").textContent = `建立：${d.ownerName || "-"} ｜ 最後修改：${d.updatedName || "-"}（${fmt(t)}）`;
-  $("#roWrap").hidden = !prof?.isAdmin;
+  $("#docMeta").textContent = `建立：${d.ownerName || "-"} ｜ 最後修改：${d.updatedName || "-"}（${fmt(d.updatedAt)}）`;
+  $("#roWrap").hidden = !user?.isAdmin;
   $("#docReadonly").checked = !!d.readonly;
-  $("#delWrap").hidden = !prof?.isAdmin;
+  $("#delWrap").hidden = !user?.isAdmin;
   $("#docDeletable").checked = !!d.deletable;
   $("#roNotice").hidden = !d.readonly;
   $("#saveDoc").hidden = !editable;
@@ -120,64 +115,18 @@ function openDoc(id) {
     $("#noteArea").hidden = true; $("#sheetWrap").hidden = false;
     sheetTabs = parseSheet(d.content);
     if (activeTab >= sheetTabs.length) activeTab = 0;
-    for (const id of ["#addRow", "#delRow", "#addCol", "#delCol"]) $(id).hidden = !editable;
+    for (const i of ["#addRow", "#delRow", "#addCol", "#delCol"]) $(i).hidden = !editable;
     $(".file-btn").hidden = !editable;
     renderSheet(editable);
   }
   renderList();
 }
 
-async function saveCurrent() {
-  const d = docsMap.get(activeId);
-  if (!d || !prof?.member) return;
-  const title = $("#docTitle").value.trim();
-  if (!title) return alert("請輸入文件標題");
-  const content = d.type === "note" ? $("#noteArea").value : JSON.stringify({ sheets: sheetTabs });
-  const readonly = prof?.isAdmin ? $("#docReadonly").checked : !!d.readonly;
-  const deletable = prof?.isAdmin ? $("#docDeletable").checked : !!d.deletable;
-  $("#saveDoc").disabled = true; $("#saveDoc").textContent = "儲存中…";
+async function fetchDocs() {
   try {
-    await updateDoc(doc(db, "documents", activeId), {
-      title: title.slice(0, 100),
-      type: d.type,
-      content,
-      readonly,
-      deletable,
-      ownerUid: d.ownerUid,
-      ownerName: d.ownerName,
-      updatedBy: user.uid,
-      updatedName: prof.member.name,
-      updatedAt: serverTimestamp(),
-    });
-    dirty = false;
-    $("#remoteNotice").hidden = true; $("#reloadDoc").hidden = true;
-    $("#saveDoc").textContent = "已儲存";
-    setTimeout(() => { $("#saveDoc").textContent = "儲存"; }, 1200);
-  } catch (x) {
-    alert("儲存失敗：" + x.code);
-    $("#saveDoc").textContent = "儲存";
-  } finally { $("#saveDoc").disabled = false; }
-}
-
-async function createDoc(type) {
-  const title = (prompt(type === "note" ? "新記事本名稱" : "新表格名稱", type === "note" ? "未命名記事本" : "未命名表格") || "").trim();
-  if (!title || !prof?.member) return;
-  const content = type === "note" ? "" : JSON.stringify({ sheets: parseSheet("") });
-  try {
-    const ref = await addDoc(collection(db, "documents"), {
-      title: title.slice(0, 100), type, content, readonly: false, deletable: false,
-      ownerUid: user.uid, ownerName: prof.member.name,
-      updatedBy: user.uid, updatedName: prof.member.name, updatedAt: serverTimestamp(),
-    });
-    activeId = ref.id;
-  } catch (x) { alert("建立失敗：" + x.code); }
-}
-
-function listenDocs() {
-  if (unsub) unsub();
-  unsub = onSnapshot(query(collection(db, "documents"), orderBy("updatedAt", "desc")), (s) => {
+    const res = await api("/api/docs");
     const prev = activeId ? docsMap.get(activeId) : null;
-    docsMap = new Map(s.docs.map((d) => [d.id, { id: d.id, ...d.data({ serverTimestamps: "estimate" }) }]));
+    docsMap = new Map(res.documents.map((d) => [d.id, d]));
     if (activeId && !docsMap.has(activeId)) openDoc(null);
     else if (activeId) {
       const cur = docsMap.get(activeId);
@@ -186,25 +135,62 @@ function listenDocs() {
       else if (changed && dirty) { $("#remoteNotice").hidden = false; $("#reloadDoc").hidden = false; }
       else renderList();
     } else renderList();
-  }, (e) => { $("#docList").textContent = "讀取失敗：" + e.code; });
+  } catch (e) { $("#docList").textContent = "讀取失敗：" + e.message; }
 }
 
-setupAuth((u, p, cfg) => {
-  user = u; prof = p;
-  if (cfg?.hideDocs && !p?.isAdmin) {
-    if (unsub) unsub();
+async function saveCurrent() {
+  const d = docsMap.get(activeId);
+  if (!d || !user) return;
+  const title = $("#docTitle").value.trim();
+  if (!title) return alert("請輸入文件標題");
+  const content = d.type === "note" ? $("#noteArea").value : JSON.stringify({ sheets: sheetTabs });
+  const body = { title: title.slice(0, 100), content };
+  if (user.isAdmin) {
+    body.readonly = $("#docReadonly").checked;
+    body.deletable = $("#docDeletable").checked;
+  }
+  $("#saveDoc").disabled = true; $("#saveDoc").textContent = "儲存中…";
+  try {
+    await api(`/api/docs/${encodeURIComponent(activeId)}`, { method: "PUT", body });
+    dirty = false;
+    $("#remoteNotice").hidden = true; $("#reloadDoc").hidden = true;
+    await fetchDocs();
+    $("#saveDoc").textContent = "已儲存";
+    setTimeout(() => { $("#saveDoc").textContent = "儲存"; }, 1200);
+  } catch (x) {
+    alert("儲存失敗：" + x.message);
+    $("#saveDoc").textContent = "儲存";
+  } finally { $("#saveDoc").disabled = false; }
+}
+
+async function createDoc(type) {
+  const title = (prompt(type === "note" ? "新記事本名稱" : "新表格名稱", type === "note" ? "未命名記事本" : "未命名表格") || "").trim();
+  if (!title || !user) return;
+  const content = type === "note" ? "" : JSON.stringify({ sheets: parseSheet("") });
+  try {
+    const res = await api("/api/docs", { method: "POST", body: { title: title.slice(0, 100), type, content } });
+    activeId = res.id;
+    await fetchDocs();
+  } catch (x) { alert("建立失敗：" + x.message); }
+}
+
+setupAuth((u, cfg) => {
+  user = u;
+  if (timer) clearInterval(timer);
+  if (cfg?.hideDocs && !u?.isAdmin) {
     docsMap.clear(); activeId = null;
     $("#needLogin").hidden = false;
     $("#needLogin").textContent = "此功能目前已由管理者隱藏。";
     $("#workspace").hidden = true;
     return;
   }
-  const ok = !!(u && p?.member);
   $("#needLogin").textContent = "請登入會員帳號後檢視與編輯文件。";
-  $("#needLogin").hidden = ok;
-  $("#workspace").hidden = !ok;
-  if (ok) listenDocs();
-  else { if (unsub) unsub(); docsMap.clear(); activeId = null; }
+  $("#needLogin").hidden = !!u;
+  $("#workspace").hidden = !u;
+  if (u) {
+    fetchDocs();
+    timer = setInterval(fetchDocs, 10000);
+  } else { docsMap.clear(); activeId = null; }
 });
 
 $("#newNote").onclick = () => createDoc("note");
@@ -217,8 +203,8 @@ $("#docDeletable").onchange = saveCurrent;
 $("#delDoc").onclick = async () => {
   const d = docsMap.get(activeId);
   if (!d || !confirm(`確定刪除「${d.title}」？`)) return;
-  try { await deleteDoc(doc(db, "documents", activeId)); }
-  catch (x) { alert("刪除失敗：" + x.code); }
+  try { await api(`/api/docs/${encodeURIComponent(activeId)}`, { method: "DELETE" }); await fetchDocs(); }
+  catch (x) { alert("刪除失敗：" + x.message); }
 };
 
 $("#docList").onclick = (e) => {
@@ -246,7 +232,7 @@ $("#sheetGrid").onkeydown = (e) => {
 
 $("#sheetTabs").onclick = (e) => {
   const d = docsMap.get(activeId);
-  const editable = !d?.readonly || !!prof?.isAdmin;
+  const editable = !d?.readonly || !!user?.isAdmin;
   if (e.target.dataset?.tab !== undefined) {
     activeTab = +e.target.dataset.tab; renderSheet(editable);
   } else if (e.target.id === "addTab" && editable) {
@@ -263,20 +249,10 @@ $("#sheetTabs").onclick = (e) => {
   }
 };
 
-$("#addRow").onclick = () => {
-  curRows().push(Array(curRows()[0]?.length || 4).fill(""));
-  dirty = true; renderSheet(true);
-};
-$("#delRow").onclick = () => {
-  if (curRows().length > 1) { curRows().pop(); dirty = true; renderSheet(true); }
-};
-$("#addCol").onclick = () => {
-  curRows().forEach((r) => r.push(""));
-  dirty = true; renderSheet(true);
-};
-$("#delCol").onclick = () => {
-  if ((curRows()[0]?.length || 0) > 1) { curRows().forEach((r) => r.pop()); dirty = true; renderSheet(true); }
-};
+$("#addRow").onclick = () => { curRows().push(Array(curRows()[0]?.length || 4).fill("")); dirty = true; renderSheet(true); };
+$("#delRow").onclick = () => { if (curRows().length > 1) { curRows().pop(); dirty = true; renderSheet(true); } };
+$("#addCol").onclick = () => { curRows().forEach((r) => r.push("")); dirty = true; renderSheet(true); };
+$("#delCol").onclick = () => { if ((curRows()[0]?.length || 0) > 1) { curRows().forEach((r) => r.pop()); dirty = true; renderSheet(true); } };
 
 $("#exportCsv").onclick = () => {
   const d = docsMap.get(activeId);

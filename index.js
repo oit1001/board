@@ -1,84 +1,71 @@
-import {
-  db, $, DAY_MS, setupAuth, renderMsg, collection, addDoc, deleteDoc, doc,
-  query, where, orderBy, limit, getDocs, onSnapshot, Timestamp, serverTimestamp,
-} from "./common.js";
+import { $, DAY_MS, api, setupAuth, renderMsg } from "./common.js";
 
-let user = null, prof = null, unsub = null, last = 0, docs = [];
+let user = null, timer = null, last = 0, msgs = [];
 
 function draw() {
   const cutoff = Date.now() - DAY_MS;
-  const rows = docs.filter((d) => (d.data.createdAt?.toMillis?.() ?? Date.now()) >= cutoff);
+  const rows = msgs.filter((m) => m.createdAt >= cutoff);
   $("#list").innerHTML = rows.length
-    ? rows.map((d) => renderMsg(d.id, d.data, user && (d.data.uid === user.uid || prof?.isAdmin))).join("")
+    ? rows.map((m) => renderMsg(m, user && (m.uid === user.id || user.isAdmin))).join("")
     : "<p>過去 24 小時沒有留言。</p>";
 }
 
-function listen() {
-  if (unsub) unsub();
-  const q = query(collection(db, "messages"),
-    where("createdAt", ">=", Timestamp.fromMillis(Date.now() - DAY_MS)), orderBy("createdAt", "desc"));
-  unsub = onSnapshot(q, (s) => {
-    docs = s.docs.map((d) => ({ id: d.id, data: d.data({ serverTimestamps: "estimate" }) }));
+async function fetchMsgs() {
+  try {
+    const res = await api(`/api/messages?from=${Date.now() - DAY_MS}&limit=200`);
+    msgs = res.messages;
     draw();
-  }, (e) => { $("#list").textContent = "讀取失敗:" + e.code; });
+  } catch (e) { $("#list").textContent = "讀取失敗：" + e.message; }
 }
 
-setupAuth(async (u, p, cfg) => {
-  user = u; prof = p;
-  if (cfg?.hideBoard && !p?.isAdmin) {
-    if (unsub) unsub();
-    docs = [];
+setupAuth((u, cfg) => {
+  user = u;
+  if (timer) clearInterval(timer);
+  if (cfg?.hideBoard && !u?.isAdmin) {
+    msgs = [];
     $("#post").hidden = true;
     $("#admin").hidden = true;
     $("#list").innerHTML = "<p>此功能目前已由管理者隱藏。</p>";
     return;
   }
-  $("#post").hidden = !(u && p?.member);
-  $("#admin").hidden = !(u && p?.isAdmin);
-  if (p?.isAdmin) purge(false);
-  if (u && p?.member) listen();
-  else {
-    if (unsub) unsub();
-    docs = [];
+  $("#post").hidden = !u;
+  $("#admin").hidden = !u?.isAdmin;
+  if (u?.isAdmin) purge(false);
+  if (u) {
+    fetchMsgs();
+    timer = setInterval(fetchMsgs, 15000);
+  } else {
+    msgs = [];
     $("#list").innerHTML = "<p>請登入會員帳號後查看留言。</p>";
   }
 });
 
-setInterval(() => { draw(); }, 60000);          // 每分鐘移除超過 24 小時的留言並更新「幾分鐘前」
-setInterval(() => { if (docs.length) listen(); }, 30 * 60000); // 重新訂閱以更新時間窗
+setInterval(draw, 60000);
 
 $("#post").onsubmit = async (e) => {
   e.preventDefault();
   const text = $("#text").value.trim();
-  if (!text || !prof?.member || Date.now() - last < 5000) return;
+  if (!text || !user || Date.now() - last < 5000) return;
   last = Date.now();
   try {
-    await addDoc(collection(db, "messages"), {
-      uid: user.uid, name: prof.member.name, role: prof.member.role, text,
-      createdAt: serverTimestamp(),
-      expireAt: Timestamp.fromMillis(Date.now() + 15 * DAY_MS),
-    });
+    await api("/api/messages", { method: "POST", body: { text } });
     $("#text").value = "";
-  } catch (x) { alert("送出失敗:" + x.code); }
+    fetchMsgs();
+  } catch (x) { alert("送出失敗：" + x.message); }
 };
 
 $("#list").onclick = async (e) => {
   const id = e.target.dataset?.del;
-  if (id && confirm("確定刪除?")) await deleteDoc(doc(db, "messages", id));
+  if (id && confirm("確定刪除?")) {
+    await api(`/api/messages/${encodeURIComponent(id)}`, { method: "DELETE" });
+    fetchMsgs();
+  }
 };
 
-// 管理員清除超過 15 天的留言(免費方案無法使用 TTL,改由管理員登入時執行)
 async function purge(manual) {
   try {
-    const cutoff = Timestamp.fromMillis(Date.now() - 15 * DAY_MS);
-    let n = 0;
-    for (let i = 0; i < 10; i++) {
-      const s = await getDocs(query(collection(db, "messages"), where("createdAt", "<", cutoff), limit(100)));
-      if (s.empty) break;
-      await Promise.all(s.docs.map((d) => deleteDoc(d.ref)));
-      n += s.size;
-    }
-    if (manual || n) $("#purgeMsg").textContent = `已清除 ${n} 則`;
-  } catch (x) { $("#purgeMsg").textContent = "清除失敗:" + x.code; }
+    const res = await api("/api/messages/purge", { method: "POST" });
+    if (manual || res.deleted) $("#purgeMsg").textContent = `已清除 ${res.deleted} 則`;
+  } catch (x) { if (manual) $("#purgeMsg").textContent = "清除失敗：" + x.message; }
 }
 $("#purge").onclick = () => purge(true);

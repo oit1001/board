@@ -1,10 +1,7 @@
-import {
-  db, $, DAY_MS, KEEP_DAYS, setupAuth, renderMsg, collection, query, where, orderBy,
-  limit, startAfter, getDocs, Timestamp,
-} from "./common.js";
+import { $, DAY_MS, KEEP_DAYS, api, setupAuth, renderMsg } from "./common.js";
 
 const PAGE = 50;
-let cursor = null, range = null, filt = null, total = 0;
+let offset = 0, range = null, filt = null, total = 0, canRead = false;
 
 const ymd = (d) => {
   const p = (n) => String(n).padStart(2, "0");
@@ -23,45 +20,33 @@ function computeRange() {
   const minMs = Date.now() - KEEP_DAYS * DAY_MS;
   let s = new Date($("#from").value + "T00:00:00").getTime();
   let e = new Date($("#to").value + "T23:59:59.999").getTime();
-  s = Math.max(s || minMs, minMs);
-  e = Math.min(e || Date.now(), Date.now());
-  return [s, e];
+  return [Math.max(s || minMs, minMs), Math.min(e || Date.now(), Date.now())];
 }
 
 async function load(reset) {
   if (reset) {
-    cursor = null; total = 0; $("#list").innerHTML = "";
-    const [s, e] = computeRange();
-    range = [s, e];
+    offset = 0; total = 0; $("#list").innerHTML = "";
+    range = computeRange();
     filt = { a: $("#author").value.trim().toLowerCase(), k: $("#kw").value.trim().toLowerCase() };
   }
-  const parts = [
-    collection(db, "messages"),
-    where("createdAt", ">=", Timestamp.fromMillis(range[0])),
-    where("createdAt", "<=", Timestamp.fromMillis(range[1])),
-    orderBy("createdAt", "desc"),
-  ];
-  if (cursor) parts.push(startAfter(cursor));
-  parts.push(limit(PAGE));
   try {
-    const snap = await getDocs(query(...parts));
-    if (snap.docs.length) cursor = snap.docs[snap.docs.length - 1];
-    const rows = snap.docs.filter((d) => {
-      const m = d.data();
-      return (!filt.a || m.name.toLowerCase().includes(filt.a)) &&
-             (!filt.k || m.text.toLowerCase().includes(filt.k));
-    });
+    const res = await api(`/api/messages?from=${range[0]}&to=${range[1]}&limit=${PAGE}&offset=${offset}`);
+    const list = res.messages || [];
+    offset += list.length;
+    const rows = list.filter((m) =>
+      (!filt.a || m.name.toLowerCase().includes(filt.a)) &&
+      (!filt.k || m.text.toLowerCase().includes(filt.k))
+    );
     total += rows.length;
-    $("#list").insertAdjacentHTML("beforeend", rows.map((d) => renderMsg(d.id, d.data(), false)).join(""));
+    $("#list").insertAdjacentHTML("beforeend", rows.map((m) => renderMsg(m, false)).join(""));
     if (!total) $("#list").innerHTML = "<p>沒有符合的留言。</p>";
-    $("#more").hidden = snap.docs.length < PAGE;
-  } catch (x) { $("#list").textContent = "讀取失敗:" + x.code; }
+    $("#more").hidden = list.length < PAGE;
+  } catch (x) { $("#list").textContent = "讀取失敗：" + x.message; }
 }
 
 setup();
-let canRead = false;
-setupAuth((u, p, cfg) => {
-  if (cfg?.hideHistory && !p?.isAdmin) {
+setupAuth((u, cfg) => {
+  if (cfg?.hideHistory && !u?.isAdmin) {
     canRead = false;
     $("#q").hidden = true;
     $("#more").hidden = true;
@@ -69,7 +54,7 @@ setupAuth((u, p, cfg) => {
     return;
   }
   $("#q").hidden = false;
-  canRead = !!(u && p?.member);
+  canRead = !!u;
   if (canRead) load(true);
   else $("#list").innerHTML = "<p>請登入會員帳號後查看記錄。</p>";
 });
