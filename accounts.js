@@ -42,6 +42,7 @@ setupAuth((u, cfg) => {
     $("#hideDocs").checked = !!cfg?.hideDocs;
     $("#hideBoard").checked = !!cfg?.hideBoard;
     $("#hideHistory").checked = !!cfg?.hideHistory;
+    $("#hideOffice").checked = !!cfg?.hideOffice;
     syncRoleUi();
     loadMembers();
   }
@@ -54,6 +55,7 @@ $("#saveCfg").onclick = async () => {
     hideDocs: $("#hideDocs").checked,
     hideBoard: $("#hideBoard").checked,
     hideHistory: $("#hideHistory").checked,
+    hideOffice: $("#hideOffice").checked,
   };
   try {
     await api("/api/settings", { method: "PUT", body: cfg });

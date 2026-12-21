@@ -58,7 +58,7 @@ async function verifyJwt(tok, secret) {
 }
 
 async function getPublicSettings(db) {
-  const rows = await db.prepare("SELECT key, value FROM settings WHERE key IN ('allowSignup','hideDocs','hideBoard','hideHistory')").all();
+  const rows = await db.prepare("SELECT key, value FROM settings WHERE key IN ('allowSignup','hideDocs','hideBoard','hideHistory','hideOffice')").all();
   const m = Object.fromEntries((rows.results || []).map((r) => [r.key, r.value === "true"]));
   const cnt = await db.prepare("SELECT COUNT(*) AS c FROM users").first();
   return {
@@ -66,8 +66,21 @@ async function getPublicSettings(db) {
     hideDocs: !!m.hideDocs,
     hideBoard: !!m.hideBoard,
     hideHistory: !!m.hideHistory,
+    hideOffice: !!m.hideOffice,
     needsSetup: (cnt?.c || 0) === 0,
   };
+}
+
+async function touchUser(db, uid, action, zone) {
+  try {
+    if (zone) {
+      await db.prepare("UPDATE users SET last_active = ?, last_action = ?, zone = ? WHERE id = ?")
+        .bind(Date.now(), action, zone, uid).run();
+    } else {
+      await db.prepare("UPDATE users SET last_active = ?, last_action = ? WHERE id = ?")
+        .bind(Date.now(), action, uid).run();
+    }
+  } catch {}
 }
 
 async function getUserFromReq(req, env) {
@@ -124,6 +137,7 @@ export default {
       if (hash !== u.pw_hash) return json({ error: "帳號或密碼錯誤" }, 401);
       const expDays = u.role === "agent" ? 30 : 7;
       const token = await signJwt({ uid: u.id, exp: Date.now() + expDays * DAY_MS }, env.JWT_SECRET);
+      await touchUser(env.DB, u.id, "剛上線", "desk");
       return json({ token, user: pubUser(u) });
     }
 
@@ -165,11 +179,43 @@ export default {
       await env.DB.prepare("UPDATE users SET pw_hash = ?, pw_salt = ? WHERE id = ?").bind(hash, salt, me.id).run();
       return json({ ok: true });
     }
+    if (path === "/api/me/status" && m === "PUT") {
+      const z = ["desk", "meeting", "break"].includes(body.zone) ? body.zone : "desk";
+      const act = String(body.action || "").trim().slice(0, 60);
+      await touchUser(env.DB, me.id, act, z);
+      return json({ ok: true });
+    }
+
+    if (path === "/api/office" && m === "GET") {
+      const cfg = await getPublicSettings(env.DB);
+      if (cfg.hideOffice && !me.is_admin) return json({ error: "此功能目前已由管理者隱藏" }, 403);
+      const [uRows, dRows, mRows, ann] = await Promise.all([
+        env.DB.prepare("SELECT id, name, role, is_admin, last_active, last_action, zone FROM users ORDER BY created_at ASC").all(),
+        env.DB.prepare("SELECT id, title, type, updated_by, updated_name, updated_at FROM documents ORDER BY updated_at DESC LIMIT 12").all(),
+        env.DB.prepare("SELECT id, uid, name, role, text, created_at FROM messages ORDER BY created_at DESC LIMIT 6").all(),
+        env.DB.prepare("SELECT value FROM settings WHERE key = 'announcement'").first(),
+      ]);
+      const usersList = (uRows.results || []).map((u) => ({
+        id: u.id, name: u.name, role: u.role, isAdmin: !!u.is_admin,
+        lastActive: u.last_active || 0, lastAction: u.last_action || "", zone: u.zone || "desk",
+      }));
+      return json({
+        admins: usersList.filter((u) => u.isAdmin),
+        agents: usersList.filter((u) => u.role === "agent" && !u.isAdmin),
+        recentDocs: (dRows.results || []).map((d) => ({
+          id: d.id, title: d.title, type: d.type, updatedBy: d.updated_by, updatedName: d.updated_name, updatedAt: d.updated_at,
+        })),
+        recentMessages: (mRows.results || []).map((r) => ({
+          id: r.id, uid: r.uid, name: r.name, role: r.role, text: r.text, createdAt: r.created_at,
+        })),
+        announcement: ann?.value || "",
+      });
+    }
 
     // ---- 管理員設定 & 帳號管理 ----
     if (path === "/api/settings" && m === "PUT") {
       if (!me.is_admin) return json({ error: "僅管理員可修改" }, 403);
-      for (const k of ["allowSignup", "hideDocs", "hideBoard", "hideHistory"]) {
+      for (const k of ["allowSignup", "hideDocs", "hideBoard", "hideHistory", "hideOffice"]) {
         if (k in body) {
           await env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)")
             .bind(k, body[k] ? "true" : "false").run();
@@ -285,6 +331,7 @@ export default {
       const now = Date.now();
       await env.DB.prepare("INSERT INTO documents (id,title,type,content,readonly,deletable,owner_id,owner_name,updated_by,updated_name,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)")
         .bind(id, title, type, content, readonly, deletable, me.id, me.name, me.id, me.name, now).run();
+      await touchUser(env.DB, me.id, `新建《${title}》`, "desk");
       return json({ id, title, type, updatedAt: now }, 201);
     }
 
@@ -315,6 +362,7 @@ export default {
         const now = Date.now();
         await env.DB.prepare("UPDATE documents SET title=?, content=?, readonly=?, deletable=?, updated_by=?, updated_name=?, updated_at=? WHERE id=?")
           .bind(title, content, readonly, deletable, me.id, me.name, now, id).run();
+        await touchUser(env.DB, me.id, `編輯《${title}》`, "desk");
         return json({ ok: true, id, updatedAt: now });
       }
       if (m === "DELETE") {
@@ -346,6 +394,7 @@ export default {
       const now = Date.now();
       await env.DB.prepare("INSERT INTO messages (id,uid,name,role,text,created_at) VALUES (?,?,?,?,?,?)")
         .bind(id, me.id, me.name, me.role, text, now).run();
+      await touchUser(env.DB, me.id, "在會議區發言", "meeting");
       return json({ id, createdAt: now }, 201);
     }
 

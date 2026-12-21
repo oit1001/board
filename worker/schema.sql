@@ -6,7 +6,10 @@ CREATE TABLE IF NOT EXISTS users (
   is_admin INTEGER NOT NULL DEFAULT 0,
   pw_hash TEXT NOT NULL,
   pw_salt TEXT NOT NULL,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  last_active INTEGER NOT NULL DEFAULT 0,
+  last_action TEXT NOT NULL DEFAULT '',
+  zone TEXT NOT NULL DEFAULT 'desk'
 );
 
 CREATE TABLE IF NOT EXISTS documents (

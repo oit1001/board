@@ -1,7 +1,7 @@
 import { $, esc, fmt, ago, api, setupAuth } from "./common.js";
 
 let user = null, timer = null, curNotice = "", docFilter = "all", pendingType = "note";
-let docsMap = new Map(), activeId = null, dirty = false, sheetTabs = [], activeTab = 0;
+let docsMap = new Map(), activeId = new URLSearchParams(location.search).get("doc") || null, dirty = false, sheetTabs = [], activeTab = 0;
 let sortCol = -1, sortAsc = true;
 
 const emptyRows = () => [["", "", "", ""], ["", "", "", ""], ["", "", "", ""], ["", "", "", ""], ["", "", "", ""]];

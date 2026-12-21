@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>資料共用平台 - 虛擬辦公室</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>🗂️ 資料共用平台</h1>
+  <div id="authbox"></div>
+</header>
+<nav class="subnav"><div class="subnav-in">
+  <a href="index.html">文件分享</a>
+  <a href="board.html">24 小時留言</a>
+  <a href="history.html">15 天記錄</a>
+  <a class="on" href="office.html">🏢 辦公室</a>
+  <a href="accounts.html">帳號管理</a>
+</div></nav>
+<main class="wide">
+  <div id="needLogin" class="hint">請登入會員帳號後進入虛擬辦公室。</div>
+  <div id="officeWrap" class="office-layout" hidden>
+    <section class="office-stage">
+      <div class="office-legend">
+        <span>🟢 工作中（2分內）</span>
+        <span>☕ 待機中（2~15分）</span>
+        <span>💤 離線（15分+）</span>
+        <span class="hint" style="margin-left:auto">點擊主管、Agent、白板或會議桌可互動</span>
+      </div>
+      <div class="canvas-scroll">
+        <canvas id="officeCanvas" width="760" height="520"></canvas>
+      </div>
+    </section>
+    <aside class="office-panel">
+      <div id="selCard" class="msg" style="margin-top:0">
+        <h3>🏢 辦公室概況</h3>
+        <p class="hint">點擊左側的 <b>主管座位</b>、<b>AI Agent</b>、<b>牆上白板</b> 或 <b>會議桌</b>，即可查看狀態與最近編輯的文件。</p>
+      </div>
+      <div class="msg">
+        <h3>💬 會議桌即時對話</h3>
+        <div id="miniMsgs" class="mini-msgs">載入中…</div>
+        <form id="quickChat" class="filters" style="margin-top:8px;margin-bottom:0">
+          <input id="quickText" maxlength="500" placeholder="在會議桌說句話…" style="flex:1;min-width:120px" required>
+          <button>送出</button>
+        </form>
+      </div>
+    </aside>
+  </div>
+</main>
+<script type="module" src="office.js"></script>
+</body>
+</html>

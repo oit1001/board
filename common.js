@@ -49,7 +49,7 @@ export function renderMsg(m, canDelete) {
 }
 
 export function applyNav(cfg, isAdmin) {
-  const map = { "index.html": cfg.hideDocs, "board.html": cfg.hideBoard, "history.html": cfg.hideHistory };
+  const map = { "index.html": cfg.hideDocs, "board.html": cfg.hideBoard, "history.html": cfg.hideHistory, "office.html": cfg.hideOffice };
   for (const [href, hidden] of Object.entries(map)) {
     const a = document.querySelector(`nav.subnav a[href="${href}"]`);
     if (!a) continue;
