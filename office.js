@@ -13,6 +13,7 @@ const COLORS = [
 
 let user = null, officeData = null, pollTimer = null, rafId = null;
 let selected = null, hitboxes = [], tick = 0;
+const roamMap = new Map();
 
 const canvas = $("#officeCanvas");
 const ctx = canvas.getContext("2d");
@@ -53,20 +54,56 @@ function drawBubble(x, y, text, bg = "#ffffff", border = "#334155") {
   ctx.fillText(text.slice(0, 14), bx + w / 2, by + 13);
 }
 
-function drawChar(x, y, style, status, isAdmin, animFrame) {
-  const bob = status === "working" ? (animFrame % 2 === 0 ? 0 : -1) : status === "idle" ? (animFrame % 4 < 2 ? 0 : -1) : 0;
+function stepRoam(id, homeX, homeY, rows) {
+  const meetY = 240 + rows * 105 + 45;
+  const spots = [
+    { x: homeX, y: homeY, label: "🪑 回座位" },
+    { x: 560 + Math.random() * 140, y: 125 + Math.random() * 65, label: "☕ 喝咖啡" },
+    { x: 290 + Math.random() * 170, y: 92 + Math.random() * 26, label: "👀 看公告" },
+    { x: 270 + Math.random() * 220, y: meetY - 10 + Math.random() * 45, label: "🚶 逛會議區" },
+  ];
+  let r = roamMap.get(id);
+  if (!r) {
+    const s = spots[Math.floor(Math.random() * spots.length)];
+    r = { x: s.x, y: s.y, tx: s.x, ty: s.y, wait: 6 + Math.floor(Math.random() * 16), label: s.label, moving: false };
+    roamMap.set(id, r);
+  }
+  if (r.wait > 0) {
+    r.wait--;
+    r.moving = false;
+    return r;
+  }
+  const dx = r.tx - r.x, dy = r.ty - r.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 4) {
+    const next = spots[Math.floor(Math.random() * spots.length)];
+    r.tx = next.x; r.ty = next.y; r.label = next.label;
+    r.wait = 10 + Math.floor(Math.random() * 20);
+    r.moving = false;
+  } else {
+    const spd = 3.5;
+    r.x += (dx / dist) * spd;
+    r.y += (dy / dist) * spd;
+    r.moving = true;
+  }
+  return r;
+}
+
+function drawChar(x, y, style, status, isAdmin, animFrame, moving = false) {
+  const bob = moving ? (animFrame % 2 === 0 ? -2 : 0) : status === "working" ? (animFrame % 2 === 0 ? 0 : -1) : 0;
   ctx.save();
-  if (status === "offline") ctx.globalAlpha = 0.55;
+  if (status === "offline" && !moving) ctx.globalAlpha = 0.85;
   // Shadow
   drawRect(x - 8, y + 14, 16, 4, "rgba(15,23,42,0.22)");
-  // Legs
-  drawRect(x - 6, y + 8, 5, 7, "#334155");
-  drawRect(x + 1, y + 8, 5, 7, "#334155");
+  // Legs (walking stride when moving)
+  const legOff = moving ? (animFrame % 2 === 0 ? -2 : 2) : 0;
+  drawRect(x - 6, y + 8 + legOff, 5, 7, "#334155");
+  drawRect(x + 1, y + 8 - legOff, 5, 7, "#334155");
   // Torso / shirt
   drawRect(x - 8, y - 3 + bob, 16, 12, style.shirt);
   if (isAdmin) drawRect(x - 1, y - 2 + bob, 2, 9, "#facc15"); // Boss tie
   // Arms
-  const armY = status === "working" && animFrame % 2 ? y - 2 + bob : y + bob;
+  const armY = (status === "working" || moving) && animFrame % 2 ? y - 2 + bob : y + bob;
   drawRect(x - 11, armY, 3, 8, style.shirt);
   drawRect(x + 8, armY, 3, 8, style.shirt);
   // Head
@@ -76,17 +113,11 @@ function drawChar(x, y, style, status, isAdmin, animFrame) {
   drawRect(x - 8, y - 16 + bob, 2, 5, style.hair);
   drawRect(x + 6, y - 16 + bob, 2, 5, style.hair);
   if (isAdmin) {
-    // Boss crown accent
     drawRect(x - 5, y - 22 + bob, 10, 3, "#facc15");
   }
   // Eyes
-  if (status === "offline") {
-    drawRect(x - 4, y - 10 + bob, 3, 1, "#334155");
-    drawRect(x + 1, y - 10 + bob, 3, 1, "#334155");
-  } else {
-    drawRect(x - 4, y - 11 + bob, 2, 3, "#0f172a");
-    drawRect(x + 2, y - 11 + bob, 2, 3, "#0f172a");
-  }
+  drawRect(x - 4, y - 11 + bob, 2, 3, "#0f172a");
+  drawRect(x + 2, y - 11 + bob, 2, 3, "#0f172a");
   ctx.restore();
 }
 
@@ -189,7 +220,6 @@ function renderOffice() {
   drawPlant(706, 80);
 
   // 4. 動態 AI Agent 工位區
-  let idleIdx = 0;
   let meetIdx = 0;
   const recentMsgs = officeData.recentMessages || [];
   const msgByUid = new Map();
@@ -207,6 +237,7 @@ function renderOffice() {
     const style = COLORS[idx % COLORS.length];
     drawDesk(dx, dy, ag.name, st === "working", false);
     if (idx % 2 === 0) drawPlant(dx + 80, dy + 8);
+    hitboxes.push({ x: dx - 4, y: dy - 10, w: 80, h: 82, type: "person", data: ag });
 
     const recentBubble = msgByUid.get(ag.id);
     if (ag.zone === "meeting" && st === "working") {
@@ -216,19 +247,16 @@ function renderOffice() {
       drawChar(mx, my, style, st, false, tick + idx);
       drawBubble(mx, my - 20, recentBubble || "💬 討論中", "#dbeafe");
       hitboxes.push({ x: mx - 16, y: my - 26, w: 32, h: 48, type: "person", data: ag });
-    } else if (st === "idle" || ag.zone === "break") {
-      const bx = 564 + (idleIdx % 3) * 44;
-      const by = 148 + Math.floor(idleIdx / 3) * 32;
-      idleIdx++;
-      drawChar(bx, by, style, st, false, tick + idx);
-      drawBubble(bx, by - 20, "☕ 待機", "#ffffff");
-      hitboxes.push({ x: bx - 16, y: by - 26, w: 32, h: 48, type: "person", data: ag });
-    } else {
+    } else if (st === "working") {
       drawChar(dx + 36, dy + 40, style, st, false, tick + idx);
-      if (st === "working") drawBubble(dx + 36, dy + 16, ag.lastAction || "💻 工作中", "#dcfce7");
-      else drawBubble(dx + 36, dy + 16, "💤 離線", "#f1f5f9");
+      drawBubble(dx + 36, dy + 16, ag.lastAction || "💻 工作中", "#dcfce7");
+    } else {
+      const rm = stepRoam(ag.id, dx + 36, dy + 48, rows);
+      drawChar(rm.x, rm.y, style, st, false, tick + idx, rm.moving);
+      const tag = rm.moving ? `🚶 ${ag.name}` : (st === "idle" ? `☕ ${ag.name}` : rm.label);
+      drawBubble(rm.x, rm.y - 22, tag, st === "idle" ? "#ffffff" : "#f1f5f9");
+      hitboxes.push({ x: rm.x - 16, y: rm.y - 26, w: 32, h: 48, type: "person", data: ag });
     }
-    hitboxes.push({ x: dx - 4, y: dy - 10, w: 80, h: 82, type: "person", data: ag });
   });
 
   // 5. 圓形會議桌 (Bottom)
