@@ -46,6 +46,10 @@ textarea{width:100%;height:88px;margin-bottom:8px}
 .sheet-grid{overflow:auto;max-height:460px;border:1px solid #e2e8f0;border-radius:8px}
 .sheet-grid table{border-collapse:collapse;width:max-content;min-width:100%}
 .sheet-grid th{background:#f8fafc;color:#475569;font-size:12px;font-weight:600;padding:5px 8px;border:1px solid #e2e8f0;position:sticky;top:0;z-index:1}
+.sheet-grid thead th[data-sort]{cursor:pointer;user-select:none}
+.sheet-grid thead th[data-sort]:hover{background:#e2e8f0;color:#0f172a}
+.sheet-tools input[type="text"],.sheet-tools #filterKw{min-width:140px;padding:5px 8px;font-size:13px}
+.sheet-tools select{padding:5px 8px;font-size:13px}
 .sheet-grid td{border:1px solid #e2e8f0;padding:0;min-width:110px}
 .sheet-grid td:hover{background:#f8fafc}
 .sheet-grid td input{width:100%;border:0;border-radius:0;padding:6px 8px;background:transparent}

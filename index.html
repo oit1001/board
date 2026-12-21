@@ -79,6 +79,13 @@
             <button type="button" id="exportCsv" class="btn-sec">匯出 CSV</button>
             <label class="btn-sec file-btn">匯入 CSV<input type="file" id="importCsv" accept=".csv,text/csv" hidden></label>
           </div>
+          <div class="sheet-bar sheet-tools">
+            <select id="filterCol"><option value="-1">全部欄位</option></select>
+            <input id="filterKw" placeholder="篩選關鍵字…">
+            <button type="button" id="clearFilter" class="btn-sec">清除</button>
+            <label><input type="checkbox" id="hasHeader"> 首列為標題</label>
+            <span id="filterStat" class="hint"></span>
+          </div>
           <div id="sheetGrid" class="sheet-grid"></div>
           <div id="sheetTabs" class="sheet-tabs"></div>
         </div>

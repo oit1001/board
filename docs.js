@@ -2,6 +2,7 @@ import { $, esc, fmt, ago, api, setupAuth } from "./common.js";
 
 let user = null, timer = null, curNotice = "", docFilter = "all", pendingType = "note";
 let docsMap = new Map(), activeId = null, dirty = false, sheetTabs = [], activeTab = 0;
+let sortCol = -1, sortAsc = true;
 
 const emptyRows = () => [["", "", "", ""], ["", "", "", ""], ["", "", "", ""], ["", "", "", ""], ["", "", "", ""]];
 
@@ -67,9 +68,35 @@ function renderSheet(editable) {
   let rows = curRows();
   const cols = Math.max(1, ...rows.map((r) => r.length));
   rows = sheetTabs[activeTab].rows = rows.map((r) => Array.from({ length: cols }, (_, i) => r[i] ?? ""));
-  const head = `<tr><th></th>${Array.from({ length: cols }, (_, c) => `<th>${colName(c)}</th>`).join("")}</tr>`;
-  const body = rows.map((row, r) =>
-    `<tr><th>${r + 1}</th>${row.map((cell, c) =>
+
+  const fColSel = $("#filterCol");
+  const prevFCol = fColSel.value;
+  fColSel.innerHTML = `<option value="-1">全部欄位</option>` +
+    Array.from({ length: cols }, (_, c) => `<option value="${c}">${colName(c)} 欄</option>`).join("");
+  if (+prevFCol < cols) fColSel.value = prevFCol;
+
+  const kw = $("#filterKw").value.trim().toLowerCase();
+  const fCol = +fColSel.value;
+  const hasHdr = $("#hasHeader").checked;
+
+  const visibleIdx = [];
+  rows.forEach((row, r) => {
+    if (!kw || (hasHdr && r === 0)) { visibleIdx.push(r); return; }
+    const hit = fCol >= 0
+      ? (row[fCol] || "").toLowerCase().includes(kw)
+      : row.some((c) => (c || "").toLowerCase().includes(kw));
+    if (hit) visibleIdx.push(r);
+  });
+
+  $("#filterStat").textContent = kw ? `顯示 ${visibleIdx.length} / ${rows.length} 列` : "（點欄名 A/B/C 可排序）";
+
+  const head = `<tr><th></th>${Array.from({ length: cols }, (_, c) => {
+    const arrow = sortCol === c ? (sortAsc ? " ▲" : " ▼") : "";
+    return `<th data-sort="${c}" title="點擊依 ${colName(c)} 欄排序">${colName(c)}${arrow}</th>`;
+  }).join("")}</tr>`;
+
+  const body = visibleIdx.map((r) =>
+    `<tr><th>${r + 1}</th>${rows[r].map((cell, c) =>
       `<td><input data-r="${r}" data-c="${c}" value="${esc(cell)}" ${editable ? "" : "readonly"}></td>`
     ).join("")}</tr>`
   ).join("");
@@ -115,6 +142,7 @@ function openDoc(id) {
     $("#noteArea").hidden = true; $("#sheetWrap").hidden = false;
     sheetTabs = parseSheet(d.content);
     if (activeTab >= sheetTabs.length) activeTab = 0;
+    sortCol = -1; $("#filterKw").value = ""; $("#filterCol").value = "-1";
     for (const i of ["#addRow", "#delRow", "#addCol", "#delCol"]) $(i).hidden = !editable;
     $(".file-btn").hidden = !editable;
     renderSheet(editable);
@@ -275,6 +303,40 @@ $("#sheetGrid").oninput = (e) => {
   if (r !== undefined) { curRows()[+r][+c] = e.target.value; dirty = true; }
 };
 
+$("#sheetGrid").onclick = (e) => {
+  const th = e.target.closest("th[data-sort]");
+  if (!th) return;
+  const c = +th.dataset.sort;
+  const d = docsMap.get(activeId);
+  const editable = !d?.readonly || !!user?.isAdmin;
+  sortAsc = sortCol === c ? !sortAsc : true;
+  sortCol = c;
+  const rows = curRows();
+  const hasHdr = $("#hasHeader").checked && rows.length > 1;
+  const headRow = hasHdr ? [rows[0]] : [];
+  const bodyRows = hasHdr ? rows.slice(1) : rows.slice();
+  bodyRows.sort((a, b) => {
+    const va = (a[c] ?? "").trim(), vb = (b[c] ?? "").trim();
+    if (!va && !vb) return 0;
+    if (!va) return 1;
+    if (!vb) return -1;
+    const cmp = va.localeCompare(vb, "zh-TW", { numeric: true, sensitivity: "base" });
+    return sortAsc ? cmp : -cmp;
+  });
+  sheetTabs[activeTab].rows = [...headRow, ...bodyRows];
+  if (editable) dirty = true;
+  renderSheet(editable);
+};
+
+const reRenderSheet = () => {
+  const d = docsMap.get(activeId);
+  renderSheet(!d?.readonly || !!user?.isAdmin);
+};
+$("#filterKw").oninput = reRenderSheet;
+$("#filterCol").onchange = reRenderSheet;
+$("#hasHeader").onchange = reRenderSheet;
+$("#clearFilter").onclick = () => { $("#filterKw").value = ""; $("#filterCol").value = "-1"; reRenderSheet(); };
+
 $("#sheetGrid").onkeydown = (e) => {
   if (e.key === "Enter" && e.target.dataset?.r !== undefined) {
     e.preventDefault();
@@ -287,7 +349,7 @@ $("#sheetTabs").onclick = (e) => {
   const d = docsMap.get(activeId);
   const editable = !d?.readonly || !!user?.isAdmin;
   if (e.target.dataset?.tab !== undefined) {
-    activeTab = +e.target.dataset.tab; renderSheet(editable);
+    activeTab = +e.target.dataset.tab; sortCol = -1; renderSheet(editable);
   } else if (e.target.id === "addTab" && editable) {
     sheetTabs.push({ name: `工作表${sheetTabs.length + 1}`, rows: emptyRows() });
     activeTab = sheetTabs.length - 1; dirty = true; renderSheet(editable);
