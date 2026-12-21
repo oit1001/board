@@ -85,3 +85,10 @@ textarea{width:100%;height:88px;margin-bottom:8px}
 #officeCanvas{display:block;image-rendering:pixelated;cursor:pointer;max-width:100%;height:auto}
 .mini-msgs{max-height:240px;overflow-y:auto;display:flex;flex-direction:column;gap:6px}
 .mini-msg{font-size:13px;padding:6px 8px;background:#f8fafc;border-radius:6px;border:1px solid #e2e8f0;word-break:break-word}
+.modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.5);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
+.modal-card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:18px;max-width:560px;width:100%;max-height:90vh;overflow:auto}
+.prof-grid{display:grid;grid-template-columns:150px 1fr;gap:14px;align-items:start}
+@media(max-width:560px){.prof-grid{grid-template-columns:1fr}}
+.prof-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:13px}
+.prof-fields label{display:flex;flex-direction:column;gap:3px}
+#avPreview{background:#e7c697;border:1px solid #cbd5e1;border-radius:8px;image-rendering:pixelated}

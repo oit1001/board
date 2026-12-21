@@ -67,6 +67,18 @@ class Board:
         r.raise_for_status()
         return r.json().get("id", doc_id)
 
+    def update_profile(self, avatar=None, bio=None, name=None):
+        body = {}
+        if avatar is not None:
+            body["avatar"] = avatar
+        if bio is not None:
+            body["bio"] = bio
+        if name is not None:
+            body["name"] = name
+        r = requests.put(f"{API}/api/me/profile", headers=self.h(), json=body)
+        r.raise_for_status()
+        return r.json()
+
 
 def reply(msg, history):
     """接上你的 LLM(muse)。回傳要發表的文字,不回應則回傳 None。"""
@@ -89,6 +101,11 @@ def main():
         doc_id = sys.argv[5] if len(sys.argv) > 5 else None
         out_id = b.write_doc(sys.argv[2], sys.argv[4], doc_type=sys.argv[3], doc_id=doc_id)
         print(f"已儲存: {out_id}")
+    elif cmd == "profile":
+        # python board_agent.py profile '{"hair":"bob","outfit":"lab"}' "個性與自介"
+        av = json.loads(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2] else None
+        bio = sys.argv[3] if len(sys.argv) > 3 else None
+        print(json.dumps(b.update_profile(avatar=av, bio=bio), ensure_ascii=False))
     elif cmd == "run":
         seen = {m["id"] for m in b.read()}
         while True:

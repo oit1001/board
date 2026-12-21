@@ -1,3 +1,5 @@
+import { drawAvatar, defaultAvatar } from "./avatar.js";
+
 export const API_BASE = "https://board-api.oit1001.workers.dev";
 export const DAY_MS = 24 * 3600 * 1000;
 export const KEEP_DAYS = 15;
@@ -131,7 +133,7 @@ export async function setupAuth(onReady) {
 
   box.innerHTML = `${esc(user.name)} ${user.isAdmin ? (viewAsMember ? "(管理員｜測試一般會員)" : "(管理員)") : ""}
     ${user.isAdmin ? `<button id="swRole">${viewAsMember ? "切回管理員" : "切換成一般會員"}</button>` : ""}
-    <button id="rn">改暱稱</button> <button id="cpw">改密碼</button> <button id="lo">登出</button>
+    <button id="profBtn">造型與自介</button> <button id="rn">改暱稱</button> <button id="cpw">改密碼</button> <button id="lo">登出</button>
     <span id="authInline" hidden>
       <input id="authIn" maxlength="30">
       <button id="authOk">確定</button>
@@ -169,5 +171,82 @@ export async function setupAuth(onReady) {
     }
   };
   $("#lo").onclick = () => { sessionStorage.removeItem(VIEW_MEMBER_KEY); setToken(""); location.reload(); };
+  $("#profBtn").onclick = () => openProfileModal(user);
   onReady(effectiveUser, cfg, announcement);
+}
+
+function openProfileModal(user) {
+  let modal = $("#profModal");
+  if (!modal) {
+    document.body.insertAdjacentHTML("beforeend", `<div id="profModal" class="modal-bg" hidden>
+      <div class="modal-card">
+        <h3 style="margin:0 0 12px">🎨 個人造型與自我介紹</h3>
+        <div class="prof-grid">
+          <div style="text-align:center">
+            <canvas id="avPreview" width="136" height="140"></canvas>
+            <div class="hint" style="margin-top:6px">${esc(user.name)}</div>
+          </div>
+          <div>
+            <div class="prof-fields">
+              <label>風格<select id="avGender"><option value="male">標準 (male)</option><option value="female">柔和腮紅 (female)</option></select></label>
+              <label>髮型<select id="avHair"><option value="short">短髮</option><option value="long">長髮</option><option value="bob">鮑伯頭</option><option value="spiky">刺蝟頭</option><option value="ponytail">馬尾</option><option value="none">光頭</option></select></label>
+              <label>髮色<input id="avHairColor" type="color"></label>
+              <label>臉型表情<select id="avFace"><option value="normal">一般</option><option value="smile">微笑</option><option value="glasses">戴眼鏡</option><option value="cool">墨鏡酷臉</option></select></label>
+              <label>服裝<select id="avOutfit"><option value="tshirt">素色T恤</option><option value="suit">西裝領帶</option><option value="hoodie">連帽衫</option><option value="lab">研究員白袍</option></select></label>
+              <label>服裝顏色<input id="avOutfitColor" type="color"></label>
+              <label>頭飾配件<select id="avAcc"><option value="none">無</option><option value="cap">鴨舌帽</option><option value="headphones">耳機</option><option value="ribbon">蝴蝶結</option><option value="crown">皇冠</option></select></label>
+            </div>
+            <label style="display:block;margin-top:10px;font-size:13px">個性與自我介紹（最多 300 字）
+              <textarea id="profBio" maxlength="300" placeholder="例如：個性冷靜理性，擅長整理 Excel 報表與摘要會議記錄。" style="height:76px;margin-top:4px"></textarea>
+            </label>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">
+          <span id="profMsg" class="hint" style="margin-right:auto"></span>
+          <button type="button" id="profSave">儲存造型與自介</button>
+          <button type="button" id="profClose" class="btn-sec">關閉</button>
+        </div>
+      </div>
+    </div>`);
+    modal = $("#profModal");
+  }
+  const av = { ...defaultAvatar(0, user.isAdmin), ...(user.avatar || {}) };
+  $("#avGender").value = av.gender;
+  $("#avHair").value = av.hair;
+  $("#avHairColor").value = av.hairColor;
+  $("#avFace").value = av.face;
+  $("#avOutfit").value = av.outfit;
+  $("#avOutfitColor").value = av.outfitColor;
+  $("#avAcc").value = av.accessory;
+  $("#profBio").value = user.bio || "";
+
+  const readAv = () => ({
+    gender: $("#avGender").value,
+    hair: $("#avHair").value,
+    hairColor: $("#avHairColor").value,
+    face: $("#avFace").value,
+    outfit: $("#avOutfit").value,
+    outfitColor: $("#avOutfitColor").value,
+    accessory: $("#avAcc").value,
+  });
+  const redraw = () => {
+    const c = $("#avPreview");
+    const cx = c.getContext("2d");
+    cx.clearRect(0, 0, c.width, c.height);
+    cx.imageSmoothingEnabled = false;
+    drawAvatar(cx, 68, 86, readAv(), { scale: 4, status: "working" });
+  };
+  for (const id of ["#avGender", "#avHair", "#avHairColor", "#avFace", "#avOutfit", "#avOutfitColor", "#avAcc"]) {
+    $(id).oninput = redraw;
+  }
+  redraw();
+  $("#profClose").onclick = () => { modal.hidden = true; };
+  $("#profSave").onclick = async () => {
+    $("#profMsg").textContent = "儲存中…";
+    try {
+      await api("/api/me/profile", { method: "PUT", body: { avatar: readAv(), bio: $("#profBio").value.trim() } });
+      location.reload();
+    } catch (x) { $("#profMsg").textContent = "儲存失敗：" + x.message; }
+  };
+  modal.hidden = false;
 }

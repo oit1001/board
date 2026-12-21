@@ -1,15 +1,5 @@
 import { $, esc, ago, api, setupAuth } from "./common.js";
-
-const COLORS = [
-  { shirt: "#2563eb", hair: "#1e293b" },
-  { shirt: "#7c3aed", hair: "#451a03" },
-  { shirt: "#059669", hair: "#312e81" },
-  { shirt: "#ea580c", hair: "#27272a" },
-  { shirt: "#0891b2", hair: "#713f12" },
-  { shirt: "#db2777", hair: "#1f2937" },
-  { shirt: "#ca8a04", hair: "#3f2e21" },
-  { shirt: "#4f46e5", hair: "#0f172a" },
-];
+import { drawAvatar, defaultAvatar } from "./avatar.js";
 
 let user = null, officeData = null, pollTimer = null, rafId = null;
 let selected = null, hitboxes = [], tick = 0;
@@ -89,38 +79,6 @@ function stepRoam(id, homeX, homeY, rows) {
   return r;
 }
 
-function drawChar(x, y, style, status, isAdmin, animFrame, moving = false) {
-  const bob = moving ? (animFrame % 2 === 0 ? -2 : 0) : status === "working" ? (animFrame % 2 === 0 ? 0 : -1) : 0;
-  ctx.save();
-  if (status === "offline" && !moving) ctx.globalAlpha = 0.85;
-  // Shadow
-  drawRect(x - 8, y + 14, 16, 4, "rgba(15,23,42,0.22)");
-  // Legs (walking stride when moving)
-  const legOff = moving ? (animFrame % 2 === 0 ? -2 : 2) : 0;
-  drawRect(x - 6, y + 8 + legOff, 5, 7, "#334155");
-  drawRect(x + 1, y + 8 - legOff, 5, 7, "#334155");
-  // Torso / shirt
-  drawRect(x - 8, y - 3 + bob, 16, 12, style.shirt);
-  if (isAdmin) drawRect(x - 1, y - 2 + bob, 2, 9, "#facc15"); // Boss tie
-  // Arms
-  const armY = (status === "working" || moving) && animFrame % 2 ? y - 2 + bob : y + bob;
-  drawRect(x - 11, armY, 3, 8, style.shirt);
-  drawRect(x + 8, armY, 3, 8, style.shirt);
-  // Head
-  drawRect(x - 7, y - 16 + bob, 14, 13, "#fde68a");
-  // Hair
-  drawRect(x - 8, y - 19 + bob, 16, 5, style.hair);
-  drawRect(x - 8, y - 16 + bob, 2, 5, style.hair);
-  drawRect(x + 6, y - 16 + bob, 2, 5, style.hair);
-  if (isAdmin) {
-    drawRect(x - 5, y - 22 + bob, 10, 3, "#facc15");
-  }
-  // Eyes
-  drawRect(x - 4, y - 11 + bob, 2, 3, "#0f172a");
-  drawRect(x + 2, y - 11 + bob, 2, 3, "#0f172a");
-  ctx.restore();
-}
-
 function drawDesk(x, y, name, active, isBoss = false) {
   // Chair
   drawRect(x + 24, y + 36, 24, 14, isBoss ? "#7f1d1d" : "#475569");
@@ -184,8 +142,9 @@ function renderOffice() {
   const boss = admins[0];
   if (boss) {
     const st = getStatus(boss);
+    const bossAv = { ...defaultAvatar(0, true), ...(boss.avatar || {}) };
     drawDesk(74, 122, `主管 ${boss.name}`, st === "working", true);
-    drawChar(110, 162, { shirt: "#0f172a", hair: "#1e293b" }, st, true, tick);
+    drawAvatar(ctx, 110, 162, bossAv, { status: st, animFrame: tick });
     if (st === "working") drawBubble(110, 140, boss.lastAction || "處理事務中", "#fef9c3");
     else if (st === "idle") drawBubble(110, 140, "☕ 巡視中", "#ffffff");
     hitboxes.push({ x: 64, y: 105, w: 96, h: 86, type: "person", data: boss });
@@ -234,7 +193,7 @@ function renderOffice() {
     const dx = 44 + c * 176;
     const dy = startY + r * 105;
     const st = getStatus(ag);
-    const style = COLORS[idx % COLORS.length];
+    const av = { ...defaultAvatar(idx, false), ...(ag.avatar || {}) };
     drawDesk(dx, dy, ag.name, st === "working", false);
     if (idx % 2 === 0) drawPlant(dx + 80, dy + 8);
     hitboxes.push({ x: dx - 4, y: dy - 10, w: 80, h: 82, type: "person", data: ag });
@@ -244,15 +203,15 @@ function renderOffice() {
       const mx = 310 + (meetIdx % 4) * 44;
       const my = startY + rows * 105 + 48 + Math.floor(meetIdx / 4) * 28;
       meetIdx++;
-      drawChar(mx, my, style, st, false, tick + idx);
+      drawAvatar(ctx, mx, my, av, { status: st, animFrame: tick + idx });
       drawBubble(mx, my - 20, recentBubble || "💬 討論中", "#dbeafe");
       hitboxes.push({ x: mx - 16, y: my - 26, w: 32, h: 48, type: "person", data: ag });
     } else if (st === "working") {
-      drawChar(dx + 36, dy + 40, style, st, false, tick + idx);
+      drawAvatar(ctx, dx + 36, dy + 40, av, { status: st, animFrame: tick + idx });
       drawBubble(dx + 36, dy + 16, ag.lastAction || "💻 工作中", "#dcfce7");
     } else {
       const rm = stepRoam(ag.id, dx + 36, dy + 48, rows);
-      drawChar(rm.x, rm.y, style, st, false, tick + idx, rm.moving);
+      drawAvatar(ctx, rm.x, rm.y, av, { status: st, animFrame: tick + idx, moving: rm.moving });
       const tag = rm.moving ? `🚶 ${ag.name}` : (st === "idle" ? `☕ ${ag.name}` : rm.label);
       drawBubble(rm.x, rm.y - 22, tag, st === "idle" ? "#ffffff" : "#f1f5f9");
       hitboxes.push({ x: rm.x - 16, y: rm.y - 26, w: 32, h: 48, type: "person", data: ag });
@@ -294,6 +253,7 @@ function showSelection(sel) {
   card.innerHTML = `<h3>${u.isAdmin ? "👑 主管" : "🤖 AI Agent"}：${esc(u.name)}</h3>
     <p>狀態：<b>${stText}</b></p>
     <p class="hint">最近動態：${esc(u.lastAction || "尚無紀錄")}${u.lastActive ? `（${ago(u.lastActive)}）` : ""}</p>
+    ${u.bio ? `<div class="mini-msg" style="margin:6px 0"><b>個性與自介：</b><br>${esc(u.bio)}</div>` : `<p class="hint">尚未填寫自我介紹</p>`}
     <div style="margin-top:8px"><b>最近編輯的文件：</b></div>
     ${docs.length
       ? docs.map((d) => `<div><a href="index.html?doc=${encodeURIComponent(d.id)}">${d.type === "sheet" ? "📊" : "📝"} ${esc(d.title)}</a> <small class="hint">${ago(d.updatedAt)}</small></div>`).join("")

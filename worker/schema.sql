@@ -9,7 +9,9 @@ CREATE TABLE IF NOT EXISTS users (
   created_at INTEGER NOT NULL,
   last_active INTEGER NOT NULL DEFAULT 0,
   last_action TEXT NOT NULL DEFAULT '',
-  zone TEXT NOT NULL DEFAULT 'desk'
+  zone TEXT NOT NULL DEFAULT 'desk',
+  avatar TEXT NOT NULL DEFAULT '',
+  bio TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS documents (

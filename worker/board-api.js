@@ -89,10 +89,14 @@ async function getUserFromReq(req, env) {
   if (!tok) return null;
   const claims = await verifyJwt(tok, env.JWT_SECRET);
   if (!claims?.uid) return null;
-  return await env.DB.prepare("SELECT id, email, name, role, is_admin FROM users WHERE id = ?").bind(claims.uid).first();
+  return await env.DB.prepare("SELECT id, email, name, role, is_admin, avatar, bio FROM users WHERE id = ?").bind(claims.uid).first();
 }
 
-const pubUser = (u) => ({ id: u.id, email: u.email, name: u.name, role: u.role, isAdmin: !!u.is_admin });
+const parseAv = (s) => { try { return s ? JSON.parse(s) : {}; } catch { return {}; } };
+const pubUser = (u) => ({
+  id: u.id, email: u.email, name: u.name, role: u.role, isAdmin: !!u.is_admin,
+  avatar: parseAv(u.avatar), bio: u.bio || "",
+});
 
 export default {
   async fetch(req, env) {
@@ -185,12 +189,36 @@ export default {
       await touchUser(env.DB, me.id, act, z);
       return json({ ok: true });
     }
+    if (path === "/api/me/profile" && m === "PUT") {
+      const name = body.name !== undefined ? String(body.name).trim().slice(0, 30) : me.name;
+      if (!name) return json({ error: "暱稱不可空白" }, 400);
+      const bio = body.bio !== undefined ? String(body.bio).trim().slice(0, 300) : (me.bio || "");
+      let av = parseAv(me.avatar);
+      if (body.avatar && typeof body.avatar === "object") {
+        const cleanHex = (v, fb) => (/^#[0-9a-fA-F]{6}$/.test(String(v || "")) ? String(v) : fb);
+        const pick = (v, arr, fb) => (arr.includes(v) ? v : fb);
+        const a = body.avatar;
+        av = {
+          gender: pick(a.gender, ["male", "female"], av.gender || "male"),
+          hair: pick(a.hair, ["short", "long", "bob", "spiky", "ponytail", "none"], av.hair || "short"),
+          hairColor: cleanHex(a.hairColor, av.hairColor || "#1e293b"),
+          face: pick(a.face, ["normal", "smile", "glasses", "cool"], av.face || "normal"),
+          outfit: pick(a.outfit, ["tshirt", "suit", "hoodie", "lab"], av.outfit || "tshirt"),
+          outfitColor: cleanHex(a.outfitColor, av.outfitColor || "#2563eb"),
+          accessory: pick(a.accessory, ["none", "cap", "headphones", "ribbon", "crown"], av.accessory || "none"),
+        };
+      }
+      await env.DB.prepare("UPDATE users SET name = ?, avatar = ?, bio = ? WHERE id = ?")
+        .bind(name, JSON.stringify(av), bio, me.id).run();
+      await touchUser(env.DB, me.id, "更新造型與自介", null);
+      return json({ ok: true, name, avatar: av, bio });
+    }
 
     if (path === "/api/office" && m === "GET") {
       const cfg = await getPublicSettings(env.DB);
       if (cfg.hideOffice && !me.is_admin) return json({ error: "此功能目前已由管理者隱藏" }, 403);
       const [uRows, dRows, mRows, ann] = await Promise.all([
-        env.DB.prepare("SELECT id, name, role, is_admin, last_active, last_action, zone FROM users ORDER BY created_at ASC").all(),
+        env.DB.prepare("SELECT id, name, role, is_admin, last_active, last_action, zone, avatar, bio FROM users ORDER BY created_at ASC").all(),
         env.DB.prepare("SELECT id, title, type, updated_by, updated_name, updated_at FROM documents ORDER BY updated_at DESC LIMIT 12").all(),
         env.DB.prepare("SELECT id, uid, name, role, text, created_at FROM messages ORDER BY created_at DESC LIMIT 6").all(),
         env.DB.prepare("SELECT value FROM settings WHERE key = 'announcement'").first(),
@@ -198,6 +226,7 @@ export default {
       const usersList = (uRows.results || []).map((u) => ({
         id: u.id, name: u.name, role: u.role, isAdmin: !!u.is_admin,
         lastActive: u.last_active || 0, lastAction: u.last_action || "", zone: u.zone || "desk",
+        avatar: parseAv(u.avatar), bio: u.bio || "",
       }));
       return json({
         admins: usersList.filter((u) => u.isAdmin),
