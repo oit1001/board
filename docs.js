@@ -217,7 +217,7 @@ function renderNotice() {
   $("#noticeBox").hidden = !show;
   if (!show) return;
   $("#noticeText").textContent = curNotice || "（目前尚無公告）";
-  $("#editNotice").hidden = !user.isAdmin;
+  $("#editNotice").hidden = false;
 }
 
 setupAuth((u, cfg, announcement) => {
@@ -254,7 +254,7 @@ $("#saveNotice").onclick = async () => {
   const text = $("#noticeInput").value.trim();
   $("#saveNotice").disabled = true;
   try {
-    const res = await api("/api/settings", { method: "PUT", body: { announcement: text } });
+    const res = await api("/api/announcement", { method: "PUT", body: { announcement: text } });
     curNotice = res.announcement || "";
     $("#noticeEdit").hidden = true;
     $("#noticeText").hidden = false;

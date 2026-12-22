@@ -241,6 +241,13 @@ export default {
       });
     }
 
+    if (path === "/api/announcement" && m === "PUT") {
+      const text = String(body.announcement ?? "").slice(0, 2000);
+      await env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('announcement', ?)").bind(text).run();
+      await touchUser(env.DB, me.id, "更新公告欄", null);
+      return json({ ok: true, announcement: text });
+    }
+
     // ---- 管理員設定 & 帳號管理 ----
     if (path === "/api/settings" && m === "PUT") {
       if (!me.is_admin) return json({ error: "僅管理員可修改" }, 403);
